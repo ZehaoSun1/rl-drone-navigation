@@ -25,6 +25,16 @@ makes the drone roll so its right side dips and its thrust vector tilts
 toward +x -- i.e. left > right makes it move RIGHT. This is exactly how
 a real quadrotor rolls to translate, and it is validated explicitly in
 tests/test_quadrotor_env.py.
+
+Observation vector (OBS_DIM = 16)
+----------------------------------
+[x, z, vx, vz, theta, omega, dx, dz, lidar_0, ..., lidar_7]
+The first 8 values are the drone's own state plus its offset to the goal.
+The last 8 are a simple lidar-style scan: fixed world-frame rays evenly
+spaced over 360 degrees, each reporting normalized distance ([0, 1], 1.0
+= nothing within LIDAR_MAX_RANGE) to the nearest obstacle. This is the
+agent's only source of obstacle information -- there is no other way for
+it to perceive obstacles at all.
 """
 
 from dataclasses import dataclass
@@ -43,6 +53,24 @@ class CircleObstacle:
         """Signed distance from the obstacle surface to (px, pz); negative = inside."""
         return float(np.hypot(px - self.x, pz - self.z) - self.radius)
 
+    def ray_intersection_distance(self, ox: float, oz: float, dx: float, dz: float) -> Optional[float]:
+        """Distance from ray origin (ox, oz) along unit direction (dx, dz) to
+        the nearest intersection with this circle, or None if the ray misses
+        it (or the circle is entirely behind the ray's origin)."""
+        lx, lz = self.x - ox, self.z - oz
+        tca = lx * dx + lz * dz
+        d2 = (lx * lx + lz * lz) - tca * tca
+        r2 = self.radius * self.radius
+        if d2 > r2:
+            return None
+        thc = np.sqrt(r2 - d2)
+        t0, t1 = tca - thc, tca + thc
+        if t0 >= 0:
+            return float(t0)
+        elif t1 >= 0:
+            return 0.0  # origin is inside the circle
+        return None
+
 
 @dataclass
 class RectObstacle:
@@ -57,6 +85,30 @@ class RectObstacle:
         dx = max(abs(px - self.x) - half_w, 0.0)
         dz = max(abs(pz - self.z) - half_h, 0.0)
         return float(np.hypot(dx, dz))
+
+    def ray_intersection_distance(self, ox: float, oz: float, dx: float, dz: float) -> Optional[float]:
+        """Same contract as CircleObstacle.ray_intersection_distance, via
+        the standard slab method for a ray vs. an axis-aligned box."""
+        half_w, half_h = self.width / 2.0, self.height / 2.0
+        xmin, xmax = self.x - half_w, self.x + half_w
+        zmin, zmax = self.z - half_h, self.z + half_h
+
+        t_min, t_max = -np.inf, np.inf
+        for o, d, lo, hi in ((ox, dx, xmin, xmax), (oz, dz, zmin, zmax)):
+            if abs(d) < 1e-12:
+                if o < lo or o > hi:
+                    return None  # parallel to this slab and outside it
+                continue
+            t1, t2 = (lo - o) / d, (hi - o) / d
+            if t1 > t2:
+                t1, t2 = t2, t1
+            t_min, t_max = max(t_min, t1), min(t_max, t2)
+            if t_min > t_max:
+                return None
+
+        if t_max < 0:
+            return None  # box is entirely behind the ray
+        return float(max(t_min, 0.0))
 
 
 class QuadrotorEnv:
@@ -86,6 +138,20 @@ class QuadrotorEnv:
     GOAL_RADIUS = 0.3
     GOAL_SPEED_LIMIT = 0.5    # m/s -- must be "arriving", not just passing through
     MAX_STEPS = 500
+
+    # ---- lidar-style obstacle sensing ----
+    # Added after Phase 4 failure analysis showed the observation had NO
+    # obstacle information at all -- the agent could only ever learn an
+    # implicit, position-based memorization of a fixed layout, which
+    # doesn't generalize and explains the inconsistent obstacle-avoidance
+    # behavior observed (curves around one obstacle, then flies straight
+    # into a second). Rays are fixed to WORLD-frame angles (not rotating
+    # with the drone's body/theta) for simplicity; they sense only
+    # obstacles, not world-boundary walls (out-of-bounds remains a
+    # separate terminal condition, unrelated to this sensor).
+    LIDAR_NUM_RAYS = 8
+    LIDAR_MAX_RANGE = 3.0     # m
+    OBS_DIM = 8 + LIDAR_NUM_RAYS  # [x,z,vx,vz,theta,omega,dx,dz] + lidar rays
 
     # ---- reward weights (see PROJECT_SPEC.md Phase 1 discussion) ----
     W_PROGRESS = 1.0     # potential-based shaping toward the goal
@@ -137,6 +203,25 @@ class QuadrotorEnv:
         x, z = self.state[0], self.state[1]
         return float(np.hypot(x - self.goal[0], z - self.goal[1]))
 
+    def _lidar_scan(self, x: float, z: float) -> np.ndarray:
+        """Casts LIDAR_NUM_RAYS rays, evenly spaced over 360 degrees in the
+        WORLD frame (ray 0 points along +x, angles increase counter-
+        clockwise), from (x, z). Each reading is the distance to the
+        nearest obstacle along that ray, capped at LIDAR_MAX_RANGE and
+        normalized to [0, 1] -- 1.0 means "nothing detected within range"
+        (clear), 0.0 means an obstacle is right at the drone's position."""
+        readings = np.full(self.LIDAR_NUM_RAYS, self.LIDAR_MAX_RANGE, dtype=np.float64)
+        for i in range(self.LIDAR_NUM_RAYS):
+            angle = 2.0 * np.pi * i / self.LIDAR_NUM_RAYS
+            ray_dx, ray_dz = np.cos(angle), np.sin(angle)
+            min_dist = self.LIDAR_MAX_RANGE
+            for obs in self.obstacles:
+                hit = obs.ray_intersection_distance(x, z, ray_dx, ray_dz)
+                if hit is not None and hit < min_dist:
+                    min_dist = hit
+            readings[i] = min_dist
+        return (readings / self.LIDAR_MAX_RANGE).astype(np.float32)
+
     def _get_obs(self) -> np.ndarray:
         # The observation includes the goal *offset* (dx, dz) rather than
         # making the network infer it from two separate absolute
@@ -145,7 +230,8 @@ class QuadrotorEnv:
         x, z, vx, vz, theta, omega = self.state
         dx = self.goal[0] - x
         dz = self.goal[1] - z
-        return np.array([x, z, vx, vz, theta, omega, dx, dz], dtype=np.float32)
+        lidar = self._lidar_scan(x, z)
+        return np.concatenate([[x, z, vx, vz, theta, omega, dx, dz], lidar]).astype(np.float32)
 
     def step(self, action) -> Tuple[np.ndarray, float, bool, dict]:
         left, right = np.clip(np.asarray(action, dtype=np.float64), 0.0, 1.0)

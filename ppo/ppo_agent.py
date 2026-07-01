@@ -173,6 +173,17 @@ class PPOAgent:
                 )
                 self.optimizer.step()
 
+                if self.continuous:
+                    # Belt-and-suspenders: GaussianActor.forward() already
+                    # clamps log_std when computing std, but Adam's momentum
+                    # can still nudge the raw parameter beyond the clamp
+                    # bounds (zero instantaneous gradient there doesn't mean
+                    # zero momentum). Clamping the parameter itself keeps it
+                    # from drifting arbitrarily far past the bound over many
+                    # thousands of updates.
+                    with torch.no_grad():
+                        self.actor.log_std.clamp_(self.actor.MIN_LOG_STD, self.actor.MAX_LOG_STD)
+
                 with torch.no_grad():
                     approx_kl = (mb_old_log_probs - new_log_probs).mean().item()
                     clip_fraction = (torch.abs(ratio - 1.0) > cfg.clip_eps).float().mean().item()

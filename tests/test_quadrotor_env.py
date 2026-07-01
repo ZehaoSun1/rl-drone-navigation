@@ -215,7 +215,95 @@ def test_reset_avoids_obstacles():
 def test_observation_shape_and_goal_offset():
     env = make_env()
     obs = env.reset_to(state=[2.0, 3.0, 0.1, 0.2, 0.0, 0.0], goal=[5.0, 7.0])
-    assert obs.shape == (8,)
-    x, z, vx, vz, theta, omega, dx, dz = obs
+    assert obs.shape == (env.OBS_DIM,)
+    x, z, vx, vz, theta, omega, dx, dz = obs[:8]
     assert dx == pytest.approx(3.0)
     assert dz == pytest.approx(4.0)
+
+
+# ---------------------------------------------------------------------------
+# Lidar-style obstacle sensing (added after Phase 4 failure analysis showed
+# the observation previously carried zero obstacle information)
+# ---------------------------------------------------------------------------
+
+def test_circle_ray_intersection_distance_matches_geometry():
+    obs = CircleObstacle(x=5.0, z=0.0, radius=1.0)
+    # Ray straight along +x from the origin should hit the near edge at x=4.
+    dist = obs.ray_intersection_distance(ox=0.0, oz=0.0, dx=1.0, dz=0.0)
+    assert dist == pytest.approx(4.0)
+
+
+def test_circle_ray_intersection_returns_none_when_ray_misses():
+    obs = CircleObstacle(x=5.0, z=5.0, radius=1.0)
+    dist = obs.ray_intersection_distance(ox=0.0, oz=0.0, dx=1.0, dz=0.0)  # passes well below the circle
+    assert dist is None
+
+
+def test_circle_ray_intersection_returns_none_when_circle_is_behind():
+    obs = CircleObstacle(x=-5.0, z=0.0, radius=1.0)
+    dist = obs.ray_intersection_distance(ox=0.0, oz=0.0, dx=1.0, dz=0.0)
+    assert dist is None
+
+
+def test_rect_ray_intersection_distance_matches_geometry():
+    obs = RectObstacle(x=5.0, z=0.0, width=2.0, height=2.0)  # spans x:[4,6], z:[-1,1]
+    dist = obs.ray_intersection_distance(ox=0.0, oz=0.0, dx=1.0, dz=0.0)
+    assert dist == pytest.approx(4.0)
+
+
+def test_rect_ray_intersection_returns_none_when_ray_misses():
+    obs = RectObstacle(x=5.0, z=5.0, width=2.0, height=2.0)
+    dist = obs.ray_intersection_distance(ox=0.0, oz=0.0, dx=1.0, dz=0.0)
+    assert dist is None
+
+
+def test_lidar_scan_shape_and_normalized_range():
+    env = make_env(obstacles=[CircleObstacle(x=6.0, z=4.0, radius=1.0)])
+    readings = env._lidar_scan(x=4.0, z=4.0)
+    assert readings.shape == (env.LIDAR_NUM_RAYS,)
+    assert np.all(readings >= 0.0) and np.all(readings <= 1.0)
+
+
+def test_lidar_returns_max_range_when_no_obstacle_nearby():
+    env = make_env(obstacles=[])
+    readings = env._lidar_scan(x=5.0, z=4.0)
+    np.testing.assert_allclose(readings, 1.0)  # nothing in range -> every ray reads "clear"
+
+
+def test_lidar_distance_decreases_as_drone_approaches_obstacle():
+    """The specific regression test for the Phase 4 root-cause fix: as
+    the drone gets closer to an obstacle sitting on one of the ray
+    directions, that ray's normalized reading must shrink monotonically
+    toward 0, giving the policy an actual signal to react to."""
+    obstacle = CircleObstacle(x=8.0, z=4.0, radius=0.5)
+    env = make_env(obstacles=[obstacle])
+
+    # Ray index 0 points along world +x (angle 0), so approaching the
+    # obstacle by increasing x at fixed z=4.0 walks straight down that ray.
+    # All positions chosen within LIDAR_MAX_RANGE (3m) of the obstacle's
+    # edge (x=7.5) so every reading reflects a real detection, not the
+    # "nothing in range" ceiling of 1.0.
+    ray_index = 0
+    positions_x = [5.0, 5.5, 6.0, 6.5, 7.0]  # each closer to the obstacle at x=8.0
+    readings = [env._lidar_scan(x=px, z=4.0)[ray_index] for px in positions_x]
+
+    for earlier, later in zip(readings, readings[1:]):
+        assert later < earlier, f"lidar reading should shrink as drone approaches: {readings}"
+
+
+def test_lidar_hits_nearest_of_multiple_obstacles():
+    near = CircleObstacle(x=6.0, z=4.0, radius=0.5)
+    far = CircleObstacle(x=9.0, z=4.0, radius=0.5)
+    env = make_env(obstacles=[far, near])  # deliberately listed far-first
+    readings = env._lidar_scan(x=4.0, z=4.0)
+    expected_normalized = (near.x - near.radius - 4.0) / env.LIDAR_MAX_RANGE
+    assert readings[0] == pytest.approx(expected_normalized, abs=1e-4)
+
+
+def test_get_obs_includes_16_values_with_lidar_segment_matching_direct_scan():
+    obstacle = CircleObstacle(x=8.0, z=4.0, radius=0.5)
+    env = make_env(obstacles=[obstacle])
+    obs = env.reset_to(state=[4.0, 4.0, 0.0, 0.0, 0.0, 0.0], goal=[1.0, 1.0])
+    assert obs.shape == (16,)
+    expected_lidar = env._lidar_scan(4.0, 4.0)
+    np.testing.assert_allclose(obs[8:], expected_lidar)

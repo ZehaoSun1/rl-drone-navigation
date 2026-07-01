@@ -26,16 +26,13 @@ As required by CLAUDE.md: plt.show() is never called; CPU training only.
 
 import os
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
 from env.quadrotor_env import QuadrotorEnv
 from ppo.ppo_agent import PPOAgent, PPOConfig
 from ppo.rollout_buffer import RolloutBuffer
-from viz.render_drone import render_drone_gif
+from training.utils import plot_learning_curve, record_demo_episode, run_evaluation
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "..", "results")
 CHECKPOINT_DIR = os.path.join(os.path.dirname(__file__), "..", "model_checkpoints")
@@ -52,29 +49,6 @@ MOVING_AVG_WINDOW = 20
 SEED = 0
 
 
-def run_evaluation(agent: PPOAgent, env: QuadrotorEnv, n_episodes: int):
-    """Deterministic (no-exploration) evaluation episodes, kept entirely
-    separate from the stochastic training rollout -- this is the number
-    that should be trusted as "how good is the policy," since training
-    rollouts include exploration noise that makes them look messier (or
-    luckier) than the underlying policy actually is."""
-    successes = 0
-    total_reward = 0.0
-    for _ in range(n_episodes):
-        obs = env.reset()
-        done = False
-        episode_reward = 0.0
-        outcome = "running"
-        while not done:
-            action = agent.act_deterministic(obs)
-            obs, reward, done, info = env.step(action)
-            episode_reward += reward
-            outcome = info["outcome"]
-        successes += int(outcome == "success")
-        total_reward += episode_reward
-    return successes / n_episodes, total_reward / n_episodes
-
-
 def train(max_updates: int = MAX_UPDATES):
     torch.manual_seed(SEED)
     np.random.seed(SEED)
@@ -83,7 +57,7 @@ def train(max_updates: int = MAX_UPDATES):
     eval_env = QuadrotorEnv(obstacles=[], seed=SEED + 1000)
 
     agent = PPOAgent(
-        obs_dim=8, act_dim=2, continuous=True,
+        obs_dim=QuadrotorEnv.OBS_DIM, act_dim=2, continuous=True,
         init_mean_bias=[QuadrotorEnv.HOVER_ACTION, QuadrotorEnv.HOVER_ACTION],
         config=PPOConfig(),
     )
@@ -149,77 +123,21 @@ def train(max_updates: int = MAX_UPDATES):
     agent.save(final_path)
     print(f"saved final checkpoint to {final_path}")
 
-    plot_learning_curves(episode_rewards, episode_outcomes, eval_history, solved_at_update)
-    record_demo_episode(agent, eval_env)
-
-    return agent, episode_rewards, episode_outcomes, eval_history
-
-
-def plot_learning_curves(episode_rewards, episode_outcomes, eval_history, solved_at_update):
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 8), sharex=False)
-
-    ax1.plot(episode_rewards, alpha=0.3, color="tab:blue", label="episode reward")
-    if len(episode_rewards) >= MOVING_AVG_WINDOW:
-        moving_avg = np.convolve(
-            episode_rewards, np.ones(MOVING_AVG_WINDOW) / MOVING_AVG_WINDOW, mode="valid"
-        )
-        ax1.plot(
-            range(MOVING_AVG_WINDOW - 1, len(episode_rewards)), moving_avg,
-            color="tab:red", linewidth=2, label=f"{MOVING_AVG_WINDOW}-episode moving average",
-        )
-    ax1.set_xlabel("episode")
-    ax1.set_ylabel("total reward")
     title = "Phase 3: PPO on drone hover-and-reach (no obstacles)"
     if solved_at_update is not None:
         title += f" -- solved at update {solved_at_update}"
-    ax1.set_title(title)
-    ax1.legend()
-
-    if eval_history:
-        updates, success_rates, avg_rewards = zip(*eval_history)
-        ax2.plot(updates, success_rates, marker="o", color="tab:green", label="eval success rate")
-        ax2.axhline(SUCCESS_THRESHOLD, color="gray", linestyle="--", label="solved threshold")
-        ax2.set_ylim(-0.05, 1.05)
-        ax2.set_xlabel("PPO update")
-        ax2.set_ylabel("evaluation success rate")
-        ax2.set_title("Deterministic evaluation success rate (no exploration noise)")
-        ax2.legend()
-
-    fig.tight_layout()
-    out_path = os.path.join(RESULTS_DIR, "phase3_learning_curve.png")
-    fig.savefig(out_path, dpi=120)
-    plt.close("all")
-    print(f"saved {out_path}")
-
-
-def record_demo_episode(agent: PPOAgent, env: QuadrotorEnv, max_attempts: int = 10):
-    """Runs the trained (deterministic) policy for one episode and
-    renders it -- prefers a successful episode if one turns up within a
-    few tries, but will render whatever the last attempt was otherwise,
-    since a failure case is honest information too."""
-    states = None
-    actions = None
-    outcome = None
-    for _ in range(max_attempts):
-        obs = env.reset()
-        done = False
-        ep_states = [env.state.copy()]
-        ep_actions = [tuple(agent.act_deterministic(obs))]
-        while not done:
-            action = agent.act_deterministic(obs)
-            obs, reward, done, info = env.step(action)
-            ep_states.append(env.state.copy())
-            ep_actions.append(tuple(action))
-        states, actions, outcome = np.array(ep_states), np.array(ep_actions), info["outcome"]
-        if outcome == "success":
-            break
-
-    out_path = os.path.join(RESULTS_DIR, "phase3_trained_agent_demo.gif")
-    n_frames = render_drone_gif(
-        env, states, actions, out_path,
-        title=f"Phase 3: trained agent, hover-and-reach (outcome: {outcome})",
+    plot_learning_curve(
+        episode_rewards, eval_history, SUCCESS_THRESHOLD, MOVING_AVG_WINDOW,
+        out_path=os.path.join(RESULTS_DIR, "phase3_learning_curve.png"), title=title,
     )
-    print(f"saved {out_path} ({n_frames} frames, outcome={outcome})")
+
+    demo_path = os.path.join(RESULTS_DIR, "phase3_trained_agent_demo.gif")
+    outcome, n_frames = record_demo_episode(
+        agent, eval_env, demo_path, title="Phase 3: trained agent, hover-and-reach"
+    )
+    print(f"saved {demo_path} ({n_frames} frames, outcome={outcome})")
+
+    return agent, episode_rewards, episode_outcomes, eval_history
 
 
 if __name__ == "__main__":

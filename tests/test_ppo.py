@@ -103,6 +103,49 @@ def test_gaussian_actor_init_mean_bias_sets_initial_mean():
     np.testing.assert_allclose(mean.detach().numpy(), [bias], atol=1e-6)
 
 
+def test_gaussian_actor_clamps_std_when_raw_log_std_runs_high():
+    """Regression test for the Phase 4 Level 2 plateau: entropy climbed
+    ~6x over 325 updates with no sign of leveling off, traced to log_std
+    growing unbounded. This confirms the clamp actually caps std even if
+    the raw parameter drifts far outside the intended range."""
+    actor = GaussianActor(obs_dim=8, act_dim=2)
+    with torch.no_grad():
+        actor.log_std.fill_(10.0)  # simulate runaway growth
+    obs = torch.zeros((1, 8))
+    _, std = actor.forward(obs)
+    assert torch.all(std <= np.exp(GaussianActor.MAX_LOG_STD) + 1e-6)
+
+
+def test_gaussian_actor_clamps_std_when_raw_log_std_runs_low():
+    actor = GaussianActor(obs_dim=8, act_dim=2)
+    with torch.no_grad():
+        actor.log_std.fill_(-50.0)
+    obs = torch.zeros((1, 8))
+    _, std = actor.forward(obs)
+    assert torch.all(std >= np.exp(GaussianActor.MIN_LOG_STD) - 1e-6)
+
+
+def test_ppo_update_clamps_raw_log_std_parameter_in_place():
+    """Belt-and-suspenders check: even the raw (unclamped-in-forward)
+    parameter should not be allowed to drift past the bounds after an
+    optimizer step, regardless of what the gradient/momentum did."""
+    agent = PPOAgent(
+        obs_dim=8, act_dim=2, continuous=True, init_mean_bias=[0.667, 0.667],
+        config=PPOConfig(n_epochs=1, minibatch_size=8),
+    )
+    with torch.no_grad():
+        agent.actor.log_std.fill_(10.0)
+
+    buffer = RolloutBuffer()
+    obs = np.zeros(8, dtype=np.float32)
+    for _ in range(16):
+        action, log_prob, value = agent.act(obs)
+        buffer.add(obs=obs, action=action, log_prob=log_prob, reward=1.0, done=False, value=value)
+    agent.update(buffer, last_value=0.0)
+
+    assert torch.all(agent.actor.log_std <= agent.actor.MAX_LOG_STD + 1e-6)
+
+
 # ---------------------------------------------------------------------------
 # PPOAgent
 # ---------------------------------------------------------------------------

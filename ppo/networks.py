@@ -88,7 +88,23 @@ class GaussianActor(nn.Module):
     (e.g. tanh, as in SAC), this project relies on the environment
     itself clipping actions to a valid range -- a common, simpler
     convention for continuous PPO baselines.
+
+    log_std is clamped to [MIN_LOG_STD, MAX_LOG_STD] (std in ~[0.05, 0.5]).
+    Without this, the entropy bonus in the PPO loss (see ppo_agent.py)
+    gives the optimizer a persistent, unopposed incentive to *increase*
+    entropy by growing log_std, since it directly reduces the loss with
+    no natural counterforce once the policy is roughly correct. On the
+    obstacle-free Phase 3/4-Level-1 task this went unnoticed because the
+    dense progress-shaping reward was forgiving enough to solve the task
+    anyway -- but on Level 2 (obstacles), entropy climbed ~6x over 325
+    updates (0.45 -> 2.6) with no sign of leveling off, and eval success
+    rate plateaued at 25-75% instead of climbing toward the 90% target.
+    Clamping log_std caps how noisy the policy can become, without
+    removing its ability to still explore within a reasonable range.
     """
+
+    MIN_LOG_STD = -3.0   # std ~= 0.05
+    MAX_LOG_STD = -0.7   # std ~= 0.50
 
     def __init__(
         self,
@@ -118,7 +134,7 @@ class GaussianActor(nn.Module):
 
     def forward(self, obs: torch.Tensor):
         mean = self.mean_head(self.trunk(obs))
-        std = torch.exp(self.log_std)
+        std = torch.exp(torch.clamp(self.log_std, self.MIN_LOG_STD, self.MAX_LOG_STD))
         return mean, std
 
     def get_distribution(self, obs: torch.Tensor) -> Independent:
