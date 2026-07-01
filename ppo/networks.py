@@ -25,10 +25,12 @@ Critic: state -> a single scalar, the *value* V_phi(s): the expected
         than raw episode returns.
 """
 
+from typing import Optional, Sequence
+
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.distributions import Categorical
+from torch.distributions import Categorical, Independent, Normal
 
 
 def _orthogonal_init(layer: nn.Linear, gain: float) -> nn.Linear:
@@ -62,6 +64,66 @@ class Actor(nn.Module):
     def get_distribution(self, obs: torch.Tensor) -> Categorical:
         logits = self.forward(obs)
         return Categorical(logits=logits)
+
+
+class GaussianActor(nn.Module):
+    """Continuous-action policy network: state -> a diagonal Gaussian
+    distribution over actions.
+
+    Used for the drone, whose actions (two real-valued thrust commands)
+    form a continuum rather than a small discrete set -- exactly why a
+    DQN-style "pick the action with the highest Q-value" approach has no
+    natural equivalent here; there's no way to enumerate every possible
+    thrust value and take an argmax.
+
+    The standard deviation is a single learned parameter per action
+    dimension, shared across every state ("state-independent" std) --
+    this is a common simplification in continuous-control PPO (it halves
+    what the network has to learn: it only has to predict the mean, and
+    a single global exploration scale adapts over training).
+
+    Note this network's raw output is unbounded (a real-valued mean), and
+    sampling from a Gaussian can land outside the environment's valid
+    action range. Rather than adding a bias-correcting squashing function
+    (e.g. tanh, as in SAC), this project relies on the environment
+    itself clipping actions to a valid range -- a common, simpler
+    convention for continuous PPO baselines.
+    """
+
+    def __init__(
+        self,
+        obs_dim: int,
+        act_dim: int,
+        hidden_size: int = 64,
+        init_mean_bias: Optional[Sequence[float]] = None,
+        init_log_std: float = -1.2,
+    ):
+        super().__init__()
+        self.trunk = nn.Sequential(
+            _orthogonal_init(nn.Linear(obs_dim, hidden_size), gain=np.sqrt(2)),
+            nn.Tanh(),
+            _orthogonal_init(nn.Linear(hidden_size, hidden_size), gain=np.sqrt(2)),
+            nn.Tanh(),
+        )
+        self.mean_head = _orthogonal_init(nn.Linear(hidden_size, act_dim), gain=0.01)
+        if init_mean_bias is not None:
+            # Bias the initial policy toward a known-reasonable action
+            # (e.g. hover thrust) instead of 0 -- a randomly-initialized
+            # mean near 0 means near-zero thrust, so literally every
+            # rollout free-falls and crashes immediately, which gives the
+            # critic almost nothing informative to learn from.
+            with torch.no_grad():
+                self.mean_head.bias.copy_(torch.as_tensor(init_mean_bias, dtype=torch.float32))
+        self.log_std = nn.Parameter(torch.full((act_dim,), float(init_log_std)))
+
+    def forward(self, obs: torch.Tensor):
+        mean = self.mean_head(self.trunk(obs))
+        std = torch.exp(self.log_std)
+        return mean, std
+
+    def get_distribution(self, obs: torch.Tensor) -> Independent:
+        mean, std = self.forward(obs)
+        return Independent(Normal(mean, std), 1)
 
 
 class Critic(nn.Module):

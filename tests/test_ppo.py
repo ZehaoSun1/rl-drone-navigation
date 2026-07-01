@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 import torch
 
-from ppo.networks import Actor, Critic
+from ppo.networks import Actor, Critic, GaussianActor
 from ppo.ppo_agent import PPOAgent, PPOConfig
 from ppo.rollout_buffer import RolloutBuffer
 
@@ -85,6 +85,24 @@ def test_critic_output_shape():
     assert values.shape == (5,)
 
 
+def test_gaussian_actor_produces_valid_distribution_with_correct_shape():
+    actor = GaussianActor(obs_dim=8, act_dim=2)
+    obs = torch.zeros((5, 8))
+    dist = actor.get_distribution(obs)
+    action = dist.sample()
+    log_prob = dist.log_prob(action)
+    assert action.shape == (5, 2)
+    assert log_prob.shape == (5,)  # Independent() sums over the 2 action dims
+
+
+def test_gaussian_actor_init_mean_bias_sets_initial_mean():
+    bias = [0.667, 0.667]
+    actor = GaussianActor(obs_dim=8, act_dim=2, init_mean_bias=bias)
+    obs = torch.zeros((1, 8))  # zero input -> mean_head output = its bias alone
+    mean, std = actor.forward(obs)
+    np.testing.assert_allclose(mean.detach().numpy(), [bias], atol=1e-6)
+
+
 # ---------------------------------------------------------------------------
 # PPOAgent
 # ---------------------------------------------------------------------------
@@ -96,6 +114,68 @@ def test_agent_act_returns_valid_action_and_finite_outputs():
     assert action in (0, 1)
     assert np.isfinite(log_prob)
     assert np.isfinite(value)
+
+
+def test_continuous_agent_act_returns_vector_action():
+    agent = PPOAgent(obs_dim=8, act_dim=2, continuous=True, init_mean_bias=[0.667, 0.667])
+    obs = np.zeros(8, dtype=np.float32)
+    action, log_prob, value = agent.act(obs)
+    assert isinstance(action, np.ndarray)
+    assert action.shape == (2,)
+    assert np.isfinite(log_prob)
+    assert np.isfinite(value)
+
+
+def test_continuous_agent_deterministic_action_matches_mean():
+    agent = PPOAgent(obs_dim=8, act_dim=2, continuous=True, init_mean_bias=[0.667, 0.667])
+    obs = np.zeros(8, dtype=np.float32)
+    action = agent.act_deterministic(obs)
+    np.testing.assert_allclose(action, [0.667, 0.667], atol=1e-6)
+
+
+def test_discrete_agent_deterministic_action_is_argmax():
+    agent = PPOAgent(obs_dim=4, act_dim=2)
+    obs = np.zeros(4, dtype=np.float32)
+    logits = agent.actor.forward(torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0))
+    expected = int(torch.argmax(logits, dim=-1).item())
+    action = agent.act_deterministic(obs)
+    assert action == expected
+
+
+def test_continuous_update_changes_network_parameters():
+    torch.manual_seed(0)
+    np.random.seed(0)
+    agent = PPOAgent(
+        obs_dim=8, act_dim=2, continuous=True, init_mean_bias=[0.667, 0.667],
+        config=PPOConfig(n_epochs=2, minibatch_size=8),
+    )
+    actor_before = copy.deepcopy(agent.actor.state_dict())
+
+    buffer = RolloutBuffer()
+    obs = np.zeros(8, dtype=np.float32)
+    for _ in range(32):
+        action, log_prob, value = agent.act(obs)
+        reward = np.random.randn()
+        buffer.add(obs=obs, action=action, log_prob=log_prob, reward=reward, done=False, value=value)
+    agent.update(buffer, last_value=0.0)
+
+    actor_after = agent.actor.state_dict()
+    assert any(not torch.allclose(actor_before[k], actor_after[k]) for k in actor_before)
+
+
+def test_save_and_load_roundtrip(tmp_path):
+    agent = PPOAgent(obs_dim=8, act_dim=2, continuous=True, init_mean_bias=[0.667, 0.667])
+    obs = np.zeros(8, dtype=np.float32)
+    action_before = agent.act_deterministic(obs)
+
+    path = tmp_path / "checkpoint.pt"
+    agent.save(str(path))
+
+    new_agent = PPOAgent(obs_dim=8, act_dim=2, continuous=True)
+    new_agent.load(str(path))
+    action_after = new_agent.act_deterministic(obs)
+
+    np.testing.assert_allclose(action_before, action_after, atol=1e-6)
 
 
 def test_update_changes_network_parameters():

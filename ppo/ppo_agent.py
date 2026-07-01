@@ -35,12 +35,13 @@ data-collecting policy in a single update -- hence "proximal."
 """
 
 from dataclasses import dataclass
+from typing import Optional, Sequence
 
 import numpy as np
 import torch
 import torch.nn as nn
 
-from ppo.networks import Actor, Critic
+from ppo.networks import Actor, Critic, GaussianActor
 from ppo.rollout_buffer import RolloutBuffer
 
 
@@ -59,9 +60,22 @@ class PPOConfig:
 
 
 class PPOAgent:
-    def __init__(self, obs_dim: int, act_dim: int, config: PPOConfig = PPOConfig()):
+    def __init__(
+        self,
+        obs_dim: int,
+        act_dim: int,
+        config: PPOConfig = PPOConfig(),
+        continuous: bool = False,
+        init_mean_bias: Optional[Sequence[float]] = None,
+    ):
         self.config = config
-        self.actor = Actor(obs_dim, act_dim, hidden_size=config.hidden_size)
+        self.continuous = continuous
+        if continuous:
+            self.actor = GaussianActor(
+                obs_dim, act_dim, hidden_size=config.hidden_size, init_mean_bias=init_mean_bias
+            )
+        else:
+            self.actor = Actor(obs_dim, act_dim, hidden_size=config.hidden_size)
         self.critic = Critic(obs_dim, hidden_size=config.hidden_size)
         self.optimizer = torch.optim.Adam(
             list(self.actor.parameters()) + list(self.critic.parameters()), lr=config.lr
@@ -76,12 +90,39 @@ class PPOAgent:
         action = dist.sample()
         log_prob = dist.log_prob(action)
         value = self.critic(obs_t)
+        if self.continuous:
+            return action.squeeze(0).numpy(), log_prob.item(), value.item()
         return action.item(), log_prob.item(), value.item()
+
+    @torch.no_grad()
+    def act_deterministic(self, obs: np.ndarray):
+        """Returns the policy's best-guess action with no sampling noise
+        -- the distribution's mean (continuous) or most likely action
+        (discrete). Used for evaluation, where we want to measure what
+        the agent has actually learned, not exploration behavior."""
+        obs_t = torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0)
+        if self.continuous:
+            mean, _ = self.actor.forward(obs_t)
+            return mean.squeeze(0).numpy()
+        logits = self.actor.forward(obs_t)
+        return int(torch.argmax(logits, dim=-1).item())
 
     @torch.no_grad()
     def get_value(self, obs: np.ndarray) -> float:
         obs_t = torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0)
         return self.critic(obs_t).item()
+
+    def save(self, path: str) -> None:
+        torch.save({
+            "actor_state_dict": self.actor.state_dict(),
+            "critic_state_dict": self.critic.state_dict(),
+            "continuous": self.continuous,
+        }, path)
+
+    def load(self, path: str) -> None:
+        checkpoint = torch.load(path, weights_only=False)
+        self.actor.load_state_dict(checkpoint["actor_state_dict"])
+        self.critic.load_state_dict(checkpoint["critic_state_dict"])
 
     def update(self, buffer: RolloutBuffer, last_value: float) -> dict:
         cfg = self.config
