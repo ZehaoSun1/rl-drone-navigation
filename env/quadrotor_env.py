@@ -157,6 +157,8 @@ class QuadrotorEnv:
     W_PROGRESS = 1.0     # potential-based shaping toward the goal
     W_TIME = 0.01        # per-step cost, discourages loitering
     W_EFFORT = 0.001     # penalizes jittery/max-thrust control
+    W_VELOCITY = 0.05    # velocity-toward-goal shaping (see _compute_reward_and_done)
+    W_DIST = 0.002       # per-step penalty proportional to remaining distance to goal
     R_GOAL = 100.0       # terminal bonus for a successful arrival
     R_CRASH = -100.0     # terminal penalty for collision / out of bounds
 
@@ -289,6 +291,30 @@ class QuadrotorEnv:
         # 3. Control-effort penalty -- discourages jittery, max-thrust
         # control in favor of smoother, more physically plausible flight.
         reward -= self.W_EFFORT * (left ** 2 + right ** 2)
+
+        # 4. Velocity-toward-goal shaping. The progress term above only
+        # pays out for distance actually closed over a step, so it
+        # vanishes as speed -> 0 regardless of which way the drone is
+        # pointed. This term instead rewards the *current* velocity's
+        # component along the direction to the goal directly, so it
+        # still gives a live, non-zero gradient even at very low speed
+        # (e.g. a drone hovering near-stationary but tilted the wrong
+        # way still gets pushed toward tilting the right way).
+        if dist > 1e-6:
+            goal_dir_x = (self.goal[0] - x) / dist
+            goal_dir_z = (self.goal[1] - z) / dist
+            vel_toward_goal = vx * goal_dir_x + vz * goal_dir_z
+        else:
+            vel_toward_goal = 0.0
+        reward += self.W_VELOCITY * vel_toward_goal
+
+        # 5. Distance penalty -- unlike the terms above, this does NOT
+        # vanish as speed -> 0: it depends only on remaining distance to
+        # the goal, so a drone parked far from the goal keeps paying it
+        # every step regardless of whether it's moving, giving a
+        # persistent incentive to close the distance rather than settle
+        # anywhere.
+        reward -= self.W_DIST * dist
 
         done = False
         info = {"outcome": "running"}
