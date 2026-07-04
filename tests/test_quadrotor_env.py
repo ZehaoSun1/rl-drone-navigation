@@ -178,6 +178,127 @@ def test_timeout_terminates_without_bonus_or_penalty():
     assert info["outcome"] == "timeout"
 
 
+# ---------------------------------------------------------------------------
+# Obstacle-clearance shaping (Phase 4)
+# ---------------------------------------------------------------------------
+#
+# The clearance term is the only reward component that depends on the
+# obstacle layout for a NON-terminal step, so we isolate it by diffing the
+# reward of an env with a nearby obstacle against an otherwise identical
+# obstacle-free env at the same state/goal/action. Obstacles do not affect
+# the physics, so both envs step to the exact same state and every other
+# reward term cancels in the difference.
+
+def _clearance_penalty(state, goal, action, obstacle):
+    """(reward_free - reward_with_obstacle) at one step == the magnitude of
+    the clearance penalty, provided the step is non-terminal (no crash)."""
+    env_free = make_env(obstacles=[])
+    env_free.reset_to(state=state, goal=goal)
+    _, r_free, done_free, _ = env_free.step(action)
+
+    env_obs = make_env(obstacles=[obstacle])
+    env_obs.reset_to(state=state, goal=goal)
+    _, r_obs, done_obs, info = env_obs.step(action)
+
+    assert not done_free and not done_obs and info["outcome"] == "running"
+    return r_free - r_obs
+
+
+def test_clearance_penalty_zero_in_open_space():
+    # Obstacle well beyond lidar range (all rays read 1.0 > threshold):
+    # the clearance term must contribute exactly nothing.
+    state = [5.0, 4.0, 0.0, 0.0, 0.0, 0.0]
+    far = CircleObstacle(x=1.0, z=7.0, radius=0.3)  # ~4.7 m away, past LIDAR_MAX_RANGE
+    penalty = _clearance_penalty(state, [8.0, 4.0], [QuadrotorEnv.HOVER_ACTION] * 2, far)
+    assert penalty == pytest.approx(0.0, abs=1e-9)
+
+
+def test_clearance_penalty_negative_near_obstacle():
+    # Obstacle ~0.2 m from the drone's surface (inside the 0.9 m band but
+    # not colliding): the clearance term must reduce the reward, by exactly
+    # W_CLEARANCE * (threshold - min_ray).
+    env = make_env()
+    state = [5.0, 4.0, 0.0, 0.0, 0.0, 0.0]
+    goal = [8.0, 4.0]
+    near = CircleObstacle(x=5.5, z=4.0, radius=0.3)  # surface 0.2 m from (5,4); > DRONE_RADIUS, no crash
+    penalty = _clearance_penalty(state, goal, [env.HOVER_ACTION] * 2, near)
+    assert penalty > 0.0  # reward strictly reduced by the clearance term
+
+    # ...and it matches the exact formula, using the post-step position the
+    # two envs necessarily share (physics is obstacle-independent).
+    env_obs = make_env(obstacles=[near])
+    env_obs.reset_to(state=state, goal=goal)
+    env_obs.step([env.HOVER_ACTION] * 2)
+    min_ray = float(env_obs._lidar_scan(env_obs.state[0], env_obs.state[1]).min())
+    expected = env.W_CLEARANCE * (env.LIDAR_CLEAR_THRESHOLD - min_ray)
+    assert penalty == pytest.approx(expected)
+
+
+def test_clearance_penalty_scales_with_proximity():
+    # Closer obstacle -> larger penalty. Both obstacles are in-band and
+    # non-colliding, at different distances straight ahead (+x) of the drone.
+    state = [5.0, 4.0, 0.0, 0.0, 0.0, 0.0]
+    goal = [8.0, 4.0]
+    action = [QuadrotorEnv.HOVER_ACTION] * 2
+    closer = CircleObstacle(x=5.5, z=4.0, radius=0.3)   # surface ~0.2 m
+    farther = CircleObstacle(x=5.9, z=4.0, radius=0.3)  # surface ~0.6 m
+    pen_closer = _clearance_penalty(state, goal, action, closer)
+    pen_farther = _clearance_penalty(state, goal, action, farther)
+    assert pen_closer > pen_farther > 0.0
+
+
+# ---------------------------------------------------------------------------
+# Goal-proximity bonus (Phase 4)
+# ---------------------------------------------------------------------------
+#
+# Isolated by evaluating the reward at exact hand-set states via
+# _compute_reward_and_done (no physics integration): drone at rest, level,
+# with _prev_dist == dist so the progress term is zero and the velocity term
+# is zero. In open space every term except the distance penalty and the
+# goal-proximity bonus is then constant across goal distance, so reward
+# differences expose the bonus directly.
+
+def _reward_at_distance(env, dist):
+    """Reward with the drone at rest, `dist` metres from the goal, no obstacles."""
+    env.state = np.array([5.0, 4.0, 0.0, 0.0, 0.0, 0.0])
+    env.goal = np.array([5.0 + dist, 4.0])
+    env._prev_dist = dist  # -> progress term is exactly zero
+    reward, done, info = env._compute_reward_and_done(env.HOVER_ACTION, env.HOVER_ACTION)
+    return reward
+
+
+def test_goal_proximity_bonus_zero_beyond_range():
+    # Two distances both beyond GOAL_PROX_RANGE: the bonus is off for both,
+    # so the reward difference must be exactly the linear distance-penalty
+    # difference -- nothing extra from the proximity term.
+    env = make_env()
+    d1, d2 = env.GOAL_PROX_RANGE + 0.5, env.GOAL_PROX_RANGE + 1.5
+    diff = _reward_at_distance(env, d1) - _reward_at_distance(env, d2)
+    assert diff == pytest.approx(env.W_DIST * (d2 - d1))
+
+
+def test_goal_proximity_bonus_grows_as_drone_nears_goal():
+    # Inside the range, total reward strictly increases as the drone gets
+    # closer -- the proximity bonus dominates the (tiny) distance penalty.
+    env = make_env()
+    dists = [1.4, 1.0, 0.6, 0.4]
+    rewards = [_reward_at_distance(env, d) for d in dists]
+    assert all(rewards[i] < rewards[i + 1] for i in range(len(rewards) - 1))
+
+
+def test_goal_proximity_bonus_matches_formula_and_is_positive():
+    # Isolate the bonus at the 0.39 m stall distance by differencing against a
+    # point just beyond the range (bonus == 0 there), correcting for the
+    # linear distance penalty that also varies with distance.
+    env = make_env()
+    d = 0.39
+    d_ref = env.GOAL_PROX_RANGE + 0.5
+    isolated_bonus = (_reward_at_distance(env, d) - _reward_at_distance(env, d_ref)) - env.W_DIST * (d_ref - d)
+    expected = env.W_GOAL_PROX * (env.GOAL_PROX_RANGE - d)
+    assert isolated_bonus == pytest.approx(expected)
+    assert isolated_bonus > 0.0
+
+
 def test_progress_reward_is_potential_based_and_telescopes():
     """Sum of progress-only rewards over an episode should equal
     (start_distance - end_distance), regardless of the path taken."""

@@ -162,6 +162,42 @@ class QuadrotorEnv:
     R_GOAL = 100.0       # terminal bonus for a successful arrival
     R_CRASH = -100.0     # terminal penalty for collision / out of bounds
 
+    # ---- obstacle-clearance shaping ----
+    # Added after the lidar-at-collision diagnosis: the lidar sensor works
+    # (obstacle-facing rays correctly read ~0 several steps before impact),
+    # but NO reward term rewarded acting on it, so the agent flew straight
+    # into obstacles it could plainly see. This adds a dense, LOCAL penalty
+    # that switches on only when an obstacle is close (the minimum lidar
+    # ray drops below LIDAR_CLEAR_THRESHOLD) and grows linearly as the
+    # drone gets nearer -- a live "steer away" gradient before contact.
+    # Sized so its magnitude near collision is ~3-4x the per-step time
+    # penalty -- strong enough to be felt throughout the approach, while
+    # still ~3 orders of magnitude below the +/-100 terminals so it shapes
+    # the path without distorting the actual task. Zero in open space.
+    # (Started at 0.04 == ~1x time penalty; raised to 0.15 after the
+    # decomposition showed that was too gentle to counter the goal-pull.)
+    LIDAR_CLEAR_THRESHOLD = 0.3   # normalized ray => obstacle within 0.3 * LIDAR_MAX_RANGE = 0.9 m
+    W_CLEARANCE = 0.15            # penalty = W_CLEARANCE * (threshold - min_ray) below threshold
+
+    # ---- goal-proximity bonus ----
+    # A positive reward that ramps up inside GOAL_PROX_RANGE and grows as the
+    # drone nears the goal -- strongest exactly where it was stalling (~0.3-
+    # 0.6 m out). Fixes the near-goal "dead zone": the distance penalty's
+    # gradient is only W_DIST=0.002/m and the progress/velocity terms vanish
+    # at zero speed, so a halted drone felt essentially no pull to close the
+    # final gap. This term supplies a per-step gradient of W_GOAL_PROX/m --
+    # sized so moving 0.1 m closer beats the per-step time penalty several
+    # times over. Zero beyond the range, so long-range navigation is untouched.
+    #
+    # Loiter-trap safety: a RAW positive proximity bonus is dangerous -- if
+    # the bonus for hovering just outside the radius exceeds the discounted
+    # cost of delaying the +100 terminal by one step, R_GOAL*(1-gamma)=1.0,
+    # the agent is rewarded for never entering. Here the edge bonus is
+    # W_GOAL_PROX*(RANGE-GOAL_RADIUS) = 0.3*1.2 = 0.36, comfortably below 1.0,
+    # so entering the goal always strictly beats loitering to farm the bonus.
+    GOAL_PROX_RANGE = 1.5   # m -- bonus active only within this distance of the goal
+    W_GOAL_PROX = 0.3       # bonus = W_GOAL_PROX * (GOAL_PROX_RANGE - dist) inside the range
+
     def __init__(self, obstacles: Optional[List] = None, seed: Optional[int] = None):
         self.obstacles = obstacles if obstacles is not None else []
         self.rng = np.random.default_rng(seed)
@@ -315,6 +351,21 @@ class QuadrotorEnv:
         # persistent incentive to close the distance rather than settle
         # anywhere.
         reward -= self.W_DIST * dist
+
+        # 6. Obstacle-clearance shaping (see LIDAR_CLEAR_THRESHOLD / W_CLEARANCE
+        # above). Reads the SAME lidar the policy observes, so the penalty is
+        # a direct function of a signal the agent can act on. Off in open
+        # space; grows linearly as the nearest obstacle enters the 0.9 m band.
+        min_ray = float(self._lidar_scan(x, z).min())
+        if min_ray < self.LIDAR_CLEAR_THRESHOLD:
+            reward -= self.W_CLEARANCE * (self.LIDAR_CLEAR_THRESHOLD - min_ray)
+
+        # 7. Goal-proximity bonus (see GOAL_PROX_RANGE / W_GOAL_PROX above).
+        # The one term that actively PULLS the drone through the last half
+        # metre, where every other position signal has gone flat. Linear
+        # ramp: zero at the range edge, growing as distance shrinks.
+        if dist < self.GOAL_PROX_RANGE:
+            reward += self.W_GOAL_PROX * (self.GOAL_PROX_RANGE - dist)
 
         done = False
         info = {"outcome": "running"}
