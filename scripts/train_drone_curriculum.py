@@ -78,11 +78,50 @@ SEED = 0
 # work correctly at 0.01 and shouldn't be touched.
 ENTROPY_COEF = 0.001
 
+def _point_segment_distance(px, pz, ax, az, bx, bz):
+    """Shortest distance from point (px,pz) to segment (ax,az)-(bx,bz)."""
+    abx, abz = bx - ax, bz - az
+    denom = abx * abx + abz * abz
+    if denom < 1e-12:
+        return float(np.hypot(px - ax, pz - az))
+    t = max(0.0, min(1.0, ((px - ax) * abx + (pz - az) * abz) / denom))
+    return float(np.hypot(px - (ax + t * abx), pz - (az + t * abz)))
+
+
+def make_level15_obstacle_fn(radius=0.8, clear_margin=QuadrotorEnv.GOAL_LOS_MARGIN, max_tries=200):
+    """Level 1.5 obstacle placement: ONE circular obstacle of the given radius
+    (smaller than Level 2's 1.2 m), positioned randomly but with its SURFACE
+    kept at least `clear_margin` from the straight start->goal segment. So the
+    direct line of sight to the goal is always clear -- the agent never *needs*
+    to route around, only to avoid blundering into an obstacle it can see. This
+    is the stepping stone between "no obstacles" (Level 1) and "must route
+    around" (Level 2): obstacles exist and hurt, but a straight path still
+    works. Falls back to no obstacle in the rare case no clear spot is found,
+    which keeps the path valid rather than risking a blocked line."""
+    def obstacle_fn(rng, start, goal):
+        sx, sz, gx, gz = float(start[0]), float(start[1]), float(goal[0]), float(goal[1])
+        for _ in range(max_tries):
+            x = float(rng.uniform(radius, QuadrotorEnv.WORLD_WIDTH - radius))
+            z = float(rng.uniform(radius, QuadrotorEnv.WORLD_HEIGHT - radius))
+            # surface clears the whole segment (which includes the start and
+            # goal endpoints), so both LOS and the start/goal points stay clear.
+            if _point_segment_distance(x, z, sx, sz, gx, gz) - radius >= clear_margin:
+                return [CircleObstacle(x=x, z=z, radius=radius)]
+        return []
+    return obstacle_fn
+
+
 CURRICULUM = [
     {
         "name": "level1_no_obstacles",
         "title": "Level 1: no obstacles",
         "obstacles": [],
+    },
+    {
+        "name": "level1_5_single_clear_obstacle",
+        "title": "Level 1.5: one small obstacle, clear line of sight to goal",
+        "obstacles": [],
+        "obstacle_fn": make_level15_obstacle_fn(),
     },
     {
         "name": "level2_wide_gaps",
@@ -229,8 +268,10 @@ def run_curriculum(
 
     for level_config in levels_to_run:
         print(f"\n--- starting {level_config['name']}: {level_config['title']} ---")
-        env = QuadrotorEnv(obstacles=level_config["obstacles"], seed=SEED)
-        eval_env = QuadrotorEnv(obstacles=level_config["obstacles"], seed=SEED + 1000)
+        env = QuadrotorEnv(obstacles=level_config["obstacles"],
+                           obstacle_fn=level_config.get("obstacle_fn"), seed=SEED)
+        eval_env = QuadrotorEnv(obstacles=level_config["obstacles"],
+                                obstacle_fn=level_config.get("obstacle_fn"), seed=SEED + 1000)
 
         start_time = time.time()
         episode_rewards, episode_outcomes, eval_history, solved_at_update = train_one_level(

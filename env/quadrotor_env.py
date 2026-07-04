@@ -203,8 +203,16 @@ class QuadrotorEnv:
     # obstacle (goal occluded) and the bonus is fully suppressed.
     GOAL_LOS_MARGIN = 0.5   # m
 
-    def __init__(self, obstacles: Optional[List] = None, seed: Optional[int] = None):
+    def __init__(self, obstacles: Optional[List] = None, seed: Optional[int] = None,
+                 obstacle_fn=None):
+        """obstacle_fn: optional callable (rng, start_xz, goal_xz) -> list of
+        obstacles, invoked each reset() to place obstacles per-episode (e.g.
+        the Level 1.5 curriculum step's randomly-placed single obstacle that is
+        guaranteed clear of the start->goal line). When set, it overrides the
+        static `obstacles` list on every reset; when None, `obstacles` is fixed
+        for the env's lifetime (all other levels)."""
         self.obstacles = obstacles if obstacles is not None else []
+        self.obstacle_fn = obstacle_fn
         self.rng = np.random.default_rng(seed)
         self.state = np.zeros(6, dtype=np.float64)   # [x, z, vx, vz, theta, omega]
         self.goal = np.zeros(2, dtype=np.float64)
@@ -224,10 +232,17 @@ class QuadrotorEnv:
         raise RuntimeError("Could not find a free point -- obstacles too dense for this world size.")
 
     def reset(self) -> np.ndarray:
+        # With a per-episode obstacle_fn, clear obstacles first so start and
+        # goal are sampled in the open world; the fn then places obstacles
+        # around the chosen start/goal (e.g. clear of their straight line).
+        if self.obstacle_fn is not None:
+            self.obstacles = []
         start_x, start_z = self._sample_free_point(margin=self.DRONE_RADIUS * 2)
         goal_x, goal_z = self._sample_free_point(margin=self.GOAL_RADIUS)
         self.goal = np.array([goal_x, goal_z])
         self.state = np.array([start_x, start_z, 0.0, 0.0, 0.0, 0.0])
+        if self.obstacle_fn is not None:
+            self.obstacles = self.obstacle_fn(self.rng, self.state[:2].copy(), self.goal.copy())
         self.steps = 0
         self._prev_dist = self._distance_to_goal()
         return self._get_obs()

@@ -381,6 +381,44 @@ def test_goal_proximity_bonus_suppressed_when_occluded_at_moderate_range():
     assert (r_free - r_obs) == pytest.approx(full_bonus)
 
 
+# ---------------------------------------------------------------------------
+# Level 1.5 curriculum layout (one obstacle, guaranteed clear line of sight)
+# ---------------------------------------------------------------------------
+
+def test_curriculum_has_level1_5_between_levels_1_and_2():
+    from scripts.train_drone_curriculum import CURRICULUM
+    names = [c["name"] for c in CURRICULUM]
+    assert names[:3] == [
+        "level1_no_obstacles", "level1_5_single_clear_obstacle", "level2_wide_gaps",
+    ]
+
+
+def test_level1_5_obstacle_keeps_line_of_sight_clear():
+    # Over many resets the single obstacle must always be radius 0.8, inside
+    # the world, clear of the start->goal line of sight, and not overlapping
+    # the start or goal. It teaches "obstacles exist" without ever blocking the
+    # straight path.
+    from scripts.train_drone_curriculum import make_level15_obstacle_fn
+    env = QuadrotorEnv(obstacle_fn=make_level15_obstacle_fn(), seed=0)
+    placed = 0
+    for _ in range(300):
+        env.reset()
+        assert len(env.obstacles) <= 1
+        if not env.obstacles:
+            continue
+        placed += 1
+        o = env.obstacles[0]
+        assert o.radius == pytest.approx(0.8)
+        assert 0.8 <= o.x <= QuadrotorEnv.WORLD_WIDTH - 0.8
+        assert 0.8 <= o.z <= QuadrotorEnv.WORLD_HEIGHT - 0.8
+        # straight start->goal line of sight is clear (not occluded)
+        assert env._goal_los_clearance(env.state[0], env.state[1], env.goal) > 0.0
+        # obstacle does not swallow the start or the goal
+        assert o.distance_to_point(env.state[0], env.state[1]) > QuadrotorEnv.DRONE_RADIUS
+        assert o.distance_to_point(env.goal[0], env.goal[1]) > QuadrotorEnv.GOAL_RADIUS
+    assert placed >= 285  # a clear spot is found in essentially every episode
+
+
 def test_progress_reward_is_potential_based_and_telescopes():
     """Sum of progress-only rewards over an episode should equal
     (start_distance - end_distance), regardless of the path taken."""
