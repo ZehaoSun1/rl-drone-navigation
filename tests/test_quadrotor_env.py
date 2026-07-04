@@ -299,6 +299,88 @@ def test_goal_proximity_bonus_matches_formula_and_is_positive():
     assert isolated_bonus > 0.0
 
 
+def _reward_at_state(env, state, goal):
+    """Exact reward at a hand-set state (no physics step), at rest with
+    _prev_dist == dist so progress and velocity terms are zero."""
+    env.state = np.array(state, dtype=float)
+    env.goal = np.array(goal, dtype=float)
+    env._prev_dist = env._distance_to_goal()
+    reward, done, info = env._compute_reward_and_done(env.HOVER_ACTION, env.HOVER_ACTION)
+    return reward
+
+
+def test_goal_proximity_bonus_full_strength_when_obstacle_outside_band():
+    # Obstacle present but well beyond the clearance band (min_ray >= 0.3):
+    # prox_factor == 1, so the reward is identical to the obstacle-free case.
+    state = [5.0, 4.0, 0.0, 0.0, 0.0, 0.0]
+    goal = [5.0, 4.6]  # 0.6 m away, within GOAL_PROX_RANGE
+    far_obstacle = CircleObstacle(x=5.0, z=1.0, radius=0.3)  # ~2.7 m below -> min_ray ~0.9
+    r_far = _reward_at_state(make_env(obstacles=[far_obstacle]), state, goal)
+    r_free = _reward_at_state(make_env(obstacles=[]), state, goal)
+    assert r_far == pytest.approx(r_free)
+
+
+def test_goal_proximity_bonus_suppressed_near_obstacle():
+    # Obstacle ~0.2 m from the drone (min_ray < 0.3): the goal-proximity
+    # bonus must be scaled by prox_factor = (min_ray/threshold)**2, strongly
+    # suppressing it so the clearance penalty dominates.
+    env = make_env()
+    state = [5.0, 4.0, 0.0, 0.0, 0.0, 0.0]
+    goal = [5.0, 4.6]  # 0.6 m away, within range; not toward the obstacle
+    near = CircleObstacle(x=5.5, z=4.0, radius=0.3)  # surface 0.2 m from (5,4); no crash
+    env_obs = make_env(obstacles=[near])
+
+    r_obs = _reward_at_state(env_obs, state, goal)
+    r_free = _reward_at_state(make_env(obstacles=[]), state, goal)
+
+    min_ray = float(env_obs._lidar_scan(5.0, 4.0).min())
+    assert min_ray < env.LIDAR_CLEAR_THRESHOLD  # sanity: obstacle is inside the band
+    factor = min(1.0, min_ray / env.LIDAR_CLEAR_THRESHOLD) ** 2
+    full_bonus = env.W_GOAL_PROX * (env.GOAL_PROX_RANGE - 0.6)
+    suppressed_bonus = full_bonus * factor
+    clearance_pen = env.W_CLEARANCE * (env.LIDAR_CLEAR_THRESHOLD - min_ray)
+
+    # r_obs vs r_free differ only by (suppressed - full) goal-prox and the
+    # added clearance penalty; everything else is identical.
+    assert (r_obs - r_free) == pytest.approx((suppressed_bonus - full_bonus) - clearance_pen)
+    assert factor < 0.1                          # bonus strongly suppressed
+    assert suppressed_bonus < clearance_pen      # clearance dominates near the obstacle
+
+
+def test_goal_los_clearance_detects_occlusion():
+    # Obstacle squarely between drone (5,4) and goal (7,4): clearance == -radius.
+    env = make_env(obstacles=[CircleObstacle(x=6.0, z=4.0, radius=0.5)])
+    assert env._goal_los_clearance(5.0, 4.0, np.array([7.0, 4.0])) == pytest.approx(-0.5)
+    # Same obstacle, but the goal is off to the side (line of sight clear).
+    assert env._goal_los_clearance(5.0, 4.0, np.array([5.0, 6.0])) == float("inf")
+    # Obstacle behind the drone (opposite the goal direction) does not count.
+    env_behind = make_env(obstacles=[CircleObstacle(x=3.0, z=4.0, radius=0.5)])
+    assert env_behind._goal_los_clearance(5.0, 4.0, np.array([7.0, 4.0])) == float("inf")
+
+
+def test_goal_proximity_bonus_suppressed_when_occluded_at_moderate_range():
+    # A small obstacle on the line to the goal, positioned so the drone's
+    # min_ray stays at/above the clearance threshold (proximity alone would
+    # NOT suppress the bonus), but the straight line is blocked -> the
+    # line-of-sight factor suppresses it. This is the case the proximity-only
+    # version missed.
+    obstacle = CircleObstacle(x=6.3, z=4.0, radius=0.3)  # ~1.0 m ahead of the drone
+    env = make_env(obstacles=[obstacle])
+    state = [5.0, 4.0, 0.0, 0.0, 0.0, 0.0]
+    goal = [6.45, 4.0]  # 1.45 m away, directly behind the obstacle, within range
+
+    min_ray = float(env._lidar_scan(5.0, 4.0).min())
+    assert min_ray >= env.LIDAR_CLEAR_THRESHOLD          # proximity alone would NOT suppress
+    assert env._goal_los_clearance(5.0, 4.0, np.array(goal)) < 0.0  # line of sight blocked
+
+    r_obs = _reward_at_state(env, state, goal)
+    r_free = _reward_at_state(make_env(obstacles=[]), state, goal)
+    # min_ray >= threshold means no clearance penalty in either env, so the ONLY
+    # difference is the goal-proximity bonus: full in open space, ~0 when occluded.
+    full_bonus = env.W_GOAL_PROX * (env.GOAL_PROX_RANGE - 1.45)
+    assert (r_free - r_obs) == pytest.approx(full_bonus)
+
+
 def test_progress_reward_is_potential_based_and_telescopes():
     """Sum of progress-only rewards over an episode should equal
     (start_distance - end_distance), regardless of the path taken."""

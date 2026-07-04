@@ -74,7 +74,8 @@ def main():
     print(f"  {'x':>5} {'z':>5} | {'dist':>5} {'speed':>5} | {'progress':>9} {'velocity':>9} "
           f"{'dist_pen':>9} | {'step_reward':>11}")
     for r in recs[-8:]:
-        terms, _ = decompose(r["prev_dist"], r["state"], goal, r["left"], r["right"], r["min_ray"])
+        terms, _ = decompose(r["prev_dist"], r["state"], goal, r["left"], r["right"], r["min_ray"],
+                             env._goal_los_clearance(r["state"][0], r["state"][1], goal))
         s = r["state"]
         d = float(np.hypot(s[0] - goal[0], s[1] - goal[1]))
         spd = float(np.hypot(s[2], s[3]))
@@ -84,7 +85,8 @@ def main():
 
     # ---- full decomposition of the final stalled step ----
     r = recs[-1]
-    terms, total = decompose(r["prev_dist"], r["state"], goal, r["left"], r["right"], r["min_ray"])
+    terms, total = decompose(r["prev_dist"], r["state"], goal, r["left"], r["right"], r["min_ray"],
+                             env._goal_los_clearance(r["state"][0], r["state"][1], goal))
     print("\n" + "=" * 60)
     print("REWARD DECOMPOSITION at the stalled state")
     print("=" * 60)

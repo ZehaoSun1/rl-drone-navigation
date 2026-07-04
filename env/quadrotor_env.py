@@ -197,6 +197,11 @@ class QuadrotorEnv:
     # so entering the goal always strictly beats loitering to farm the bonus.
     GOAL_PROX_RANGE = 1.5   # m -- bonus active only within this distance of the goal
     W_GOAL_PROX = 0.3       # bonus = W_GOAL_PROX * (GOAL_PROX_RANGE - dist) inside the range
+    # Line-of-sight suppression: corridor clearance (gap between the drone->goal
+    # line and the nearest blocking obstacle surface) at/above which the path is
+    # treated as fully clear. Below 0 the straight line passes through an
+    # obstacle (goal occluded) and the bonus is fully suppressed.
+    GOAL_LOS_MARGIN = 0.5   # m
 
     def __init__(self, obstacles: Optional[List] = None, seed: Optional[int] = None):
         self.obstacles = obstacles if obstacles is not None else []
@@ -259,6 +264,33 @@ class QuadrotorEnv:
                     min_dist = hit
             readings[i] = min_dist
         return (readings / self.LIDAR_MAX_RANGE).astype(np.float32)
+
+    def _goal_los_clearance(self, x: float, z: float, goal) -> float:
+        """Corridor clearance along the straight line from (x, z) to the goal:
+        the smallest gap between that line and any obstacle SURFACE, counting
+        only obstacles that lie BETWEEN the drone and the goal (same segment/
+        obstacle geometry as the failure-geometry diagnosis, but restricted to
+        the drone->goal direction so obstacles behind the drone or beyond the
+        goal don't count). Unlike the 8 fixed lidar rays, this looks exactly
+        along the goal direction, so it catches a blocker that falls between
+        rays.
+          +inf -> no obstacle on the way (clear line of sight)
+          > 0  -> the straight line clears the nearest blocker by this many m
+          <= 0 -> the straight line passes through an obstacle (goal occluded)
+        """
+        gx, gz = goal[0] - x, goal[1] - z
+        dist = float(np.hypot(gx, gz))
+        if dist < 1e-9 or not self.obstacles:
+            return float("inf")
+        ux, uz = gx / dist, gz / dist              # unit vector toward the goal
+        best = float("inf")
+        for o in self.obstacles:
+            t = (o.x - x) * ux + (o.z - z) * uz    # projection of center onto the ray
+            if t <= 0.0 or t >= dist:              # obstacle behind the drone or beyond the goal
+                continue
+            perp = abs((o.x - x) * (-uz) + (o.z - z) * ux)  # distance from center to the line
+            best = min(best, perp - o.radius)
+        return best
 
     def _get_obs(self) -> np.ndarray:
         # The observation includes the goal *offset* (dx, dz) rather than
@@ -360,12 +392,28 @@ class QuadrotorEnv:
         if min_ray < self.LIDAR_CLEAR_THRESHOLD:
             reward -= self.W_CLEARANCE * (self.LIDAR_CLEAR_THRESHOLD - min_ray)
 
-        # 7. Goal-proximity bonus (see GOAL_PROX_RANGE / W_GOAL_PROX above).
-        # The one term that actively PULLS the drone through the last half
-        # metre, where every other position signal has gone flat. Linear
-        # ramp: zero at the range edge, growing as distance shrinks.
+        # 7. Goal-proximity bonus (see GOAL_PROX_RANGE / W_GOAL_PROX above),
+        # OBSTACLE-AWARE. Linear ramp toward the goal (zero at the range edge,
+        # growing as distance shrinks) that actively pulls the drone through
+        # the last half metre where every other position signal has gone flat.
+        # It is scaled by prox_factor = min(proximity, line-of-sight), so the
+        # bonus is suppressed if EITHER an obstacle is close OR an obstacle
+        # blocks the straight line to the goal:
+        #   - proximity: (min_ray/threshold)^2 -- full outside the clearance
+        #     band, falling quadratically to zero as the drone enters it.
+        #   - line-of-sight: ramps from 0 (straight line passes through an
+        #     obstacle -> goal occluded) to 1 (path clears by GOAL_LOS_MARGIN).
+        # The LOS term damps the pull toward an occluded goal FROM THE START --
+        # even while the drone is still at moderate range, before proximity
+        # would react -- so the agent isn't lured into forward momentum it then
+        # can't shed, and must route around instead. Full strength only when
+        # the goal is both un-occluded and not right next to an obstacle.
         if dist < self.GOAL_PROX_RANGE:
-            reward += self.W_GOAL_PROX * (self.GOAL_PROX_RANGE - dist)
+            prox_near = min(1.0, min_ray / self.LIDAR_CLEAR_THRESHOLD) ** 2
+            los_clear = self._goal_los_clearance(x, z, self.goal)
+            prox_los = min(1.0, max(0.0, los_clear) / self.GOAL_LOS_MARGIN)
+            prox_factor = min(prox_near, prox_los)
+            reward += self.W_GOAL_PROX * (self.GOAL_PROX_RANGE - dist) * prox_factor
 
         done = False
         info = {"outcome": "running"}

@@ -26,8 +26,10 @@ LEVEL2 = next(c for c in CURRICULUM if c["name"] == "level2_wide_gaps")
 E = QuadrotorEnv  # constants shortcut
 
 
-def decompose(prev_dist, state, goal, left, right, min_ray):
-    """Mirror QuadrotorEnv._compute_reward_and_done, term by term (no terminal)."""
+def decompose(prev_dist, state, goal, left, right, min_ray, los_clear=float("inf")):
+    """Mirror QuadrotorEnv._compute_reward_and_done, term by term (no terminal).
+    los_clear is the drone->goal corridor clearance (env._goal_los_clearance);
+    default +inf means an unobstructed line of sight."""
     x, z, vx, vz, theta, omega = state
     dist = float(np.hypot(x - goal[0], z - goal[1]))
 
@@ -41,7 +43,13 @@ def decompose(prev_dist, state, goal, left, right, min_ray):
     velocity = E.W_VELOCITY * vel_toward
     distance = -E.W_DIST * dist
     clearance = -E.W_CLEARANCE * max(0.0, E.LIDAR_CLEAR_THRESHOLD - min_ray)
-    goal_prox = E.W_GOAL_PROX * max(0.0, E.GOAL_PROX_RANGE - dist)
+    if dist < E.GOAL_PROX_RANGE:
+        prox_near = min(1.0, min_ray / E.LIDAR_CLEAR_THRESHOLD) ** 2
+        prox_los = min(1.0, max(0.0, los_clear) / E.GOAL_LOS_MARGIN)
+        prox_factor = min(prox_near, prox_los)
+        goal_prox = E.W_GOAL_PROX * (E.GOAL_PROX_RANGE - dist) * prox_factor
+    else:
+        goal_prox = 0.0
 
     return {
         "1. progress (toward goal)": progress,
@@ -100,15 +108,16 @@ def main():
           f"min_ray={E.LIDAR_CLEAR_THRESHOLD}):")
     print(f"  {'x':>5} {'z':>5} | {'min_ray':>7} | {'clearance_pen':>13} | {'progress':>9} | {'step_reward':>11}")
     for r in running[-7:]:
-        _, _ = None, None
-        terms, _tot = decompose(r["prev_dist"], r["state"], goal, r["left"], r["right"], r["min_ray"])
+        terms, _tot = decompose(r["prev_dist"], r["state"], goal, r["left"], r["right"], r["min_ray"],
+                                env._goal_los_clearance(r["state"][0], r["state"][1], goal))
         print(f"  {r['state'][0]:5.2f} {r['state'][1]:5.2f} | {r['min_ray']:7.3f} | "
               f"{terms['6. clearance penalty (NEW)']:13.5f} | {terms['1. progress (toward goal)']:9.4f} | "
               f"{r['reward']:11.4f}")
 
     # ---- full decomposition of the chosen near-obstacle state ----
     terms, total = decompose(
-        target["prev_dist"], target["state"], goal, target["left"], target["right"], target["min_ray"]
+        target["prev_dist"], target["state"], goal, target["left"], target["right"], target["min_ray"],
+        env._goal_los_clearance(target["state"][0], target["state"][1], goal),
     )
     x, z = target["state"][0], target["state"][1]
     print("\n" + "=" * 66)
