@@ -1,0 +1,86 @@
+============================================================================
+CONTINUE LEVEL 2 -- updates 1..50 (from phase4_level1_5_final.pt)
+  entropy_coef=0.003; key metric = deterministic collision % (100-ep, seed 1000)
+============================================================================
+  update   1  episodes:   40  train_pulse:60.0%  entropy:+0.176
+  update   2  episodes:   92  train_pulse:40.0%  entropy:+0.185
+  update   3  episodes:  133  train_pulse:75.0%  entropy:+0.208
+  update   4  episodes:  186  train_pulse:45.0%  entropy:+0.215
+  update   5  episodes:  234  train_pulse:75.0%  entropy:+0.213
+  update   6  episodes:  278  train_pulse:55.0%  entropy:+0.231
+  update   7  episodes:  324  train_pulse:50.0%  entropy:+0.259
+  update   8  episodes:  368  train_pulse:70.0%  entropy:+0.279
+  update   9  episodes:  412  train_pulse:70.0%  entropy:+0.272
+  update  10  episodes:  458  train_pulse:65.0%  entropy:+0.285
+      [pulse 20-ep @ 10] success:45.0%
+  update  11  episodes:  497  train_pulse:60.0%  entropy:+0.294
+  update  12  episodes:  535  train_pulse:40.0%  entropy:+0.282
+  update  13  episodes:  574  train_pulse:55.0%  entropy:+0.278
+  update  14  episodes:  619  train_pulse:60.0%  entropy:+0.276
+  update  15  episodes:  650  train_pulse:55.0%  entropy:+0.265
+  update  16  episodes:  704  train_pulse:45.0%  entropy:+0.262
+  update  17  episodes:  749  train_pulse:65.0%  entropy:+0.274
+  update  18  episodes:  788  train_pulse:55.0%  entropy:+0.263
+  update  19  episodes:  834  train_pulse:55.0%  entropy:+0.252
+  update  20  episodes:  875  train_pulse:60.0%  entropy:+0.249
+      [pulse 20-ep @ 20] success:35.0%
+  update  21  episodes:  897  train_pulse:45.0%  entropy:+0.242
+  update  22  episodes:  936  train_pulse:55.0%  entropy:+0.239
+  update  23  episodes:  976  train_pulse:50.0%  entropy:+0.231
+  update  24  episodes: 1016  train_pulse:55.0%  entropy:+0.234
+  update  25  episodes: 1054  train_pulse:75.0%  entropy:+0.234
+  update  26  episodes: 1100  train_pulse:40.0%  entropy:+0.213
+  update  27  episodes: 1143  train_pulse:70.0%  entropy:+0.199
+  update  28  episodes: 1186  train_pulse:40.0%  entropy:+0.189
+  update  29  episodes: 1233  train_pulse:50.0%  entropy:+0.195
+  update  30  episodes: 1276  train_pulse:55.0%  entropy:+0.209
+      [pulse 20-ep @ 30] success:40.0%
+  update  31  episodes: 1315  train_pulse:65.0%  entropy:+0.203
+  update  32  episodes: 1358  train_pulse:65.0%  entropy:+0.195
+  update  33  episodes: 1409  train_pulse:40.0%  entropy:+0.188
+  update  34  episodes: 1461  train_pulse:40.0%  entropy:+0.188
+  update  35  episodes: 1508  train_pulse:55.0%  entropy:+0.179
+  update  36  episodes: 1545  train_pulse:55.0%  entropy:+0.187
+  update  37  episodes: 1589  train_pulse:50.0%  entropy:+0.209
+  update  38  episodes: 1635  train_pulse:60.0%  entropy:+0.197
+  update  39  episodes: 1673  train_pulse:75.0%  entropy:+0.181
+  update  40  episodes: 1723  train_pulse:60.0%  entropy:+0.190
+      [pulse 20-ep @ 40] success:65.0%
+  update  41  episodes: 1764  train_pulse:40.0%  entropy:+0.191
+  update  42  episodes: 1806  train_pulse:65.0%  entropy:+0.189
+  update  43  episodes: 1845  train_pulse:40.0%  entropy:+0.184
+  update  44  episodes: 1883  train_pulse:65.0%  entropy:+0.183
+  update  45  episodes: 1925  train_pulse:55.0%  entropy:+0.187
+  update  46  episodes: 1970  train_pulse:50.0%  entropy:+0.183
+  update  47  episodes: 2011  train_pulse:65.0%  entropy:+0.173
+  update  48  episodes: 2060  train_pulse:65.0%  entropy:+0.173
+  update  49  episodes: 2107  train_pulse:45.0%  entropy:+0.150
+  update  50  episodes: 2150  train_pulse:60.0%  entropy:+0.126
+      [pulse 20-ep @ 50] success:55.0%
+
+============================================================================
+REPORT -- Level 2 at cumulative update 50
+============================================================================
+
+100-EP DETERMINISTIC DECISION EVAL (seed 1000):
+  success rate: 61.0%   avg reward: 45.91
+
+KEY METRIC -- deterministic outcome breakdown:
+  success       :  61  (61.0%)
+  collision     :  34  (34.0%)   <== KEY
+  out_of_bounds :   3  ( 3.0%)
+  timeout       :   2  ( 2.0%)
+
+ENTROPY TREND:
+  start (u1): +0.176   end (u50): +0.126   delta: -0.050
+
+TRAINING OUTCOME MIX (rollouts, exploration-inflated):
+  success       :  1186  (55.2%)
+  collision     :   891  (41.4%)
+  out_of_bounds :    52  ( 2.4%)
+  timeout       :    21  ( 1.0%)
+
+20-ep pulses: u10:45%  u20:35%  u30:40%  u40:65%  u50:55%
+
+wall time: 133.8s   checkpoint: phase4_level2_from15_update0050.pt
+============================================================================
