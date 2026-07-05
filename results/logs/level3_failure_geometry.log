@@ -1,0 +1,67 @@
+loaded phase4_level3_from_level2_update0100.pt   (100 eval-distribution episodes)
+obstacles: obs0(2.5,2.0,r=0.8), obs1(2.5,6.0,r=0.8), obs2(7.5,2.0,r=0.8), obs3(7.5,6.0,r=0.8), obs4(5.0,4.0,r=0.8)
+occluded := straight start->goal line passes through an obstacle (corridor clearance < 0); clear band = 0.9 m
+
+==========================================================================
+OVERALL: 44/100 success (44%), 56/100 failure (56%)
+    collision     :  38 (38%)
+    out_of_bounds :  11 (11%)
+    timeout       :   7 (7%)
+
+==========================================================================
+(1) FAILURE RATE BY STRAIGHT-LINE GEOMETRY
+==========================================================================
+  occluded straight path (goal behind an obstacle): 38/47 fail (81%)
+  clear straight path (unobstructed line to goal) : 18/53 fail (34%)
+
+  of the 56 FAILURES: 38 (68%) have an occluded straight path, 18 (32%) have a CLEAR straight path but still fail
+
+  failure type by geometry:
+    occluded : collision=24  out_of_bounds= 9  timeout= 5
+    clear    : collision=14  out_of_bounds= 2  timeout= 2
+
+  corridor clearance (m; negative = straight line blocked):
+    successes: mean=+0.35 median=+0.36  (20% occluded)
+    failures : mean=-0.22 median=-0.33  (68% occluded)
+
+==========================================================================
+(2) WHERE 7 TIMEOUTS END UP
+==========================================================================
+    4  parked near obstacle
+    2  stuck mid-field
+    1  hovering near goal (never settled in)
+
+  per-episode detail:
+    ep 19: occluded=False  closest_to_goal=0.30m@0.00m/s  final: goal=0.30m nearest_obs=1.18m (obs1(2.5,6.0,r=0.8))  -> hovering near goal (never settled in)
+    ep 58: occluded=False  closest_to_goal=0.41m@0.00m/s  final: goal=0.41m nearest_obs=0.72m (obs4(5.0,4.0,r=0.8))  -> parked near obstacle
+    ep 72: occluded=True   closest_to_goal=5.24m@0.10m/s  final: goal=5.44m nearest_obs=0.67m (obs1(2.5,6.0,r=0.8))  -> parked near obstacle
+    ep 76: occluded=True   closest_to_goal=1.90m@0.29m/s  final: goal=2.53m nearest_obs=0.65m (obs0(2.5,2.0,r=0.8))  -> parked near obstacle
+    ep 98: occluded=True   closest_to_goal=0.34m@0.58m/s  final: goal=0.35m nearest_obs=0.77m (obs3(7.5,6.0,r=0.8))  -> parked near obstacle
+    ep 50: occluded=True   closest_to_goal=5.22m@0.71m/s  final: goal=6.17m nearest_obs=1.55m (obs3(7.5,6.0,r=0.8))  -> stuck mid-field
+    ep 78: occluded=True   closest_to_goal=4.21m@0.37m/s  final: goal=4.90m nearest_obs=0.96m (obs3(7.5,6.0,r=0.8))  -> stuck mid-field
+
+==========================================================================
+(3) CLUSTERING BY OBSTACLE IDENTITY (5-obstacle field)
+==========================================================================
+  share of ALL episodes vs share of FAILURES for which each obstacle is the
+  TIGHTEST one on the straight start->goal path (uniform ~20% each => no clustering):
+    obs0(2.5,2.0,r=0.8)     : all_eps=  18%   failures=  9 (  16%)
+    obs1(2.5,6.0,r=0.8)     : all_eps=  24%   failures= 12 (  21%)
+    obs2(7.5,2.0,r=0.8)     : all_eps=  11%   failures=  6 (  11%)
+    obs3(7.5,6.0,r=0.8)     : all_eps=  21%   failures= 11 (  20%)
+    obs4(5.0,4.0,r=0.8)     : all_eps=  26%   failures= 18 (  32%)
+
+  for COLLISIONS specifically, obstacle nearest the final (crash) position:
+    obs0(2.5,2.0,r=0.8)     :   1 collisions (   3%)
+    obs1(2.5,6.0,r=0.8)     :   9 collisions (  24%)
+    obs2(7.5,2.0,r=0.8)     :   8 collisions (  21%)
+    obs3(7.5,6.0,r=0.8)     :   8 collisions (  21%)
+    obs4(5.0,4.0,r=0.8)     :  12 collisions (  32%)
+    mean distance from crash position to nearest obstacle surface: 0.14 m (~0 confirms these are genuine surface hits)
+
+==========================================================================
+saving 3 representative GIFs
+==========================================================================
+  saved phase4_level3_failgeom_ep5_occluded_goal.gif  (39 frames)  start=(9.2,5.5) goal=(1.6,2.8)
+  saved phase4_level3_failgeom_ep58_timeout_parked.gif  (251 frames)  start=(3.5,3.3) goal=(3.7,4.9)
+  saved phase4_level3_failgeom_ep2_clear_path_fail.gif  (7 frames)  start=(2.2,4.9) goal=(6.4,7.0)

@@ -1,0 +1,110 @@
+============================================================================
+LEVEL 3 -- warm-started from phase4_level3_from_level2_update0050.pt
+  cumulative updates 51..100 (safety cap 250 per level)
+  entropy_coef=0.003
+  decision eval = 100 ep (seed 1000); pulse = 20 ep (seed 2000)
+============================================================================
+warm-started from phase4_level3_from_level2_update0050.pt
+
+  update  51  episodes:   45  moving_avg_reward:  -10.57  train_pulse:40.0%  entropy:-0.260
+  update  52  episodes:   80  moving_avg_reward:   10.72  train_pulse:45.0%  entropy:-0.257
+  update  53  episodes:  120  moving_avg_reward:  -34.12  train_pulse:30.0%  entropy:-0.250
+  update  54  episodes:  166  moving_avg_reward:    0.39  train_pulse:45.0%  entropy:-0.275
+  update  55  episodes:  203  moving_avg_reward:    2.83  train_pulse:45.0%  entropy:-0.285
+      [pulse 20-ep @ update 55] success_rate:30.0%  avg_reward:  -22.60
+  update  56  episodes:  228  moving_avg_reward:    5.38  train_pulse:45.0%  entropy:-0.275
+  update  57  episodes:  266  moving_avg_reward:   27.60  train_pulse:55.0%  entropy:-0.268
+  update  58  episodes:  306  moving_avg_reward:   -8.76  train_pulse:40.0%  entropy:-0.255
+  update  59  episodes:  340  moving_avg_reward:   14.54  train_pulse:50.0%  entropy:-0.260
+  update  60  episodes:  375  moving_avg_reward:  -15.06  train_pulse:35.0%  entropy:-0.270
+      [DECISION 100-ep @ update 60] success_rate:41.0%  avg_reward:   -5.01
+  update  61  episodes:  411  moving_avg_reward:   -8.86  train_pulse:35.0%  entropy:-0.275
+  update  62  episodes:  445  moving_avg_reward:    0.57  train_pulse:45.0%  entropy:-0.281
+  update  63  episodes:  479  moving_avg_reward:   11.04  train_pulse:45.0%  entropy:-0.275
+  update  64  episodes:  520  moving_avg_reward:    1.72  train_pulse:45.0%  entropy:-0.284
+  update  65  episodes:  562  moving_avg_reward:   -2.47  train_pulse:40.0%  entropy:-0.283
+      [pulse 20-ep @ update 65] success_rate:35.0%  avg_reward:  -22.49
+  update  66  episodes:  598  moving_avg_reward:   -2.27  train_pulse:40.0%  entropy:-0.267
+  update  67  episodes:  639  moving_avg_reward:  -41.48  train_pulse:25.0%  entropy:-0.272
+  update  68  episodes:  684  moving_avg_reward:    6.85  train_pulse:45.0%  entropy:-0.278
+  update  69  episodes:  729  moving_avg_reward:  -10.05  train_pulse:35.0%  entropy:-0.283
+  update  70  episodes:  759  moving_avg_reward:  -18.77  train_pulse:35.0%  entropy:-0.273
+      [DECISION 100-ep @ update 70] success_rate:36.0%  avg_reward:  -14.72
+  update  71  episodes:  803  moving_avg_reward:  -42.46  train_pulse:25.0%  entropy:-0.269
+  update  72  episodes:  840  moving_avg_reward:  -22.02  train_pulse:30.0%  entropy:-0.276
+  update  73  episodes:  870  moving_avg_reward:  -95.37  train_pulse: 0.0%  entropy:-0.280
+  update  74  episodes:  901  moving_avg_reward:   -6.87  train_pulse:40.0%  entropy:-0.282
+  update  75  episodes:  935  moving_avg_reward:  -12.33  train_pulse:30.0%  entropy:-0.279
+      [pulse 20-ep @ update 75] success_rate:40.0%  avg_reward:   34.31
+  update  76  episodes:  965  moving_avg_reward:    8.79  train_pulse:45.0%  entropy:-0.261
+  update  77  episodes: 1004  moving_avg_reward:  -15.29  train_pulse:35.0%  entropy:-0.260
+  update  78  episodes: 1036  moving_avg_reward:   -7.52  train_pulse:40.0%  entropy:-0.246
+  update  79  episodes: 1066  moving_avg_reward:   -5.40  train_pulse:40.0%  entropy:-0.229
+  update  80  episodes: 1096  moving_avg_reward:  -43.59  train_pulse:25.0%  entropy:-0.228
+      [DECISION 100-ep @ update 80] success_rate:37.0%  avg_reward:   -9.33
+  update  81  episodes: 1136  moving_avg_reward:  -22.17  train_pulse:35.0%  entropy:-0.225
+  update  82  episodes: 1165  moving_avg_reward:    1.55  train_pulse:40.0%  entropy:-0.240
+  update  83  episodes: 1194  moving_avg_reward:   57.35  train_pulse:65.0%  entropy:-0.250
+  update  84  episodes: 1229  moving_avg_reward:  -24.06  train_pulse:25.0%  entropy:-0.264
+  update  85  episodes: 1261  moving_avg_reward:   13.82  train_pulse:50.0%  entropy:-0.280
+      [pulse 20-ep @ update 85] success_rate:50.0%  avg_reward:   25.83
+  update  86  episodes: 1299  moving_avg_reward:    1.66  train_pulse:45.0%  entropy:-0.295
+  update  87  episodes: 1333  moving_avg_reward:   46.39  train_pulse:65.0%  entropy:-0.306
+  update  88  episodes: 1367  moving_avg_reward:  -11.71  train_pulse:35.0%  entropy:-0.324
+  update  89  episodes: 1402  moving_avg_reward:   39.60  train_pulse:60.0%  entropy:-0.327
+  update  90  episodes: 1448  moving_avg_reward:    1.52  train_pulse:45.0%  entropy:-0.332
+      [DECISION 100-ep @ update 90] success_rate:43.0%  avg_reward:    7.09
+  update  91  episodes: 1489  moving_avg_reward:  -11.45  train_pulse:40.0%  entropy:-0.336
+  update  92  episodes: 1522  moving_avg_reward:  -16.21  train_pulse:35.0%  entropy:-0.336
+  update  93  episodes: 1558  moving_avg_reward:  -42.19  train_pulse:25.0%  entropy:-0.342
+  update  94  episodes: 1591  moving_avg_reward:  -40.61  train_pulse:25.0%  entropy:-0.357
+  update  95  episodes: 1640  moving_avg_reward:  -33.45  train_pulse:30.0%  entropy:-0.386
+      [pulse 20-ep @ update 95] success_rate:40.0%  avg_reward:   10.34
+  update  96  episodes: 1683  moving_avg_reward:  -19.90  train_pulse:35.0%  entropy:-0.396
+  update  97  episodes: 1713  moving_avg_reward:   31.01  train_pulse:55.0%  entropy:-0.404
+  update  98  episodes: 1740  moving_avg_reward:   -1.20  train_pulse:40.0%  entropy:-0.418
+  update  99  episodes: 1771  moving_avg_reward:   19.08  train_pulse:55.0%  entropy:-0.431
+  update 100  episodes: 1806  moving_avg_reward:   -7.81  train_pulse:40.0%  entropy:-0.444
+      [DECISION 100-ep @ update 100] success_rate:38.0%  avg_reward:   -5.59
+
+============================================================================
+LEVEL 3 (warm-started) REPORT -- cumulative updates 51..100
+============================================================================
+
+100-EP DETERMINISTIC DECISION EVAL (seed 1000):
+  success rate: 37.0%   avg reward: -1.01
+
+KEY METRIC -- deterministic outcome breakdown:
+  success       :  37  (37.0%)
+  collision     :  44  (44.0%)   <== KEY
+  out_of_bounds :   9  ( 9.0%)
+  timeout       :  10  (10.0%)
+
+EVAL HISTORY  (100-ep = decision, 20-ep = pulse only)
+   update      eval type   success  avg_reward
+       55       pulse-20    30.0%      -22.60
+       60   decision-100    41.0%       -5.01
+       65       pulse-20    35.0%      -22.49
+       70   decision-100    36.0%      -14.72
+       75       pulse-20    40.0%       34.31
+       80   decision-100    37.0%       -9.33
+       85       pulse-20    50.0%       25.83
+       90   decision-100    43.0%        7.09
+       95       pulse-20    40.0%       10.34
+      100   decision-100    38.0%       -5.59
+
+ENTROPY TREND
+   start (u51): -0.260    end (u100): -0.444    delta: -0.184
+   min: -0.444 (u100)    max: -0.225 (u81)
+
+TRAINING OUTCOME BREAKDOWN  (all episodes this block, exploration-inflated)
+          success:   683  (37.8%)
+        collision:   879  (48.7%)
+    out_of_bounds:   201  (11.1%)
+          timeout:    43  ( 2.4%)
+            TOTAL:  1806
+
+============================================================================
+STATUS: did NOT reach 90% within 100 cumulative updates (safety cap 250). Current 100-ep decision eval: 37.0%.
+wall time: 119.8s   latest checkpoint: phase4_level3_from_level2_update0100.pt
+============================================================================
