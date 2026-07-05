@@ -23,8 +23,8 @@ def test_curriculum_level_names_are_unique():
     assert len(names) == len(set(names))
 
 
-def test_curriculum_has_four_levels_in_increasing_obstacle_count():
-    assert len(CURRICULUM) == 4
+def test_curriculum_has_five_levels_in_increasing_obstacle_count():
+    assert len(CURRICULUM) == 5
     obstacle_counts = [len(level["obstacles"]) for level in CURRICULUM]
     assert obstacle_counts == sorted(obstacle_counts)  # non-decreasing difficulty
     assert obstacle_counts[0] == 0  # level 1 truly has no obstacles
