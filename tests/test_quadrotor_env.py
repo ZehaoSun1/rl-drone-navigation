@@ -1,7 +1,7 @@
 """
 Tests for the Phase 1 physics environment.
 
-These tests are the "sanity checks" described in PROJECT_SPEC.md: before
+These tests are the physics "sanity checks": before
 any learning happens, we need hard evidence that the physics itself is
 correct. If the physics is wrong, no amount of RL training will produce
 sensible flight -- the agent would just be learning to exploit a broken
