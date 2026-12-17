@@ -7,7 +7,7 @@ Factored out once it was needed a second time (Phase 3), rather than
 speculatively -- Phase 1's manual_control_demo.py originally had this
 logic inline.
 
-As required by CLAUDE.md: plt.show() is never called; figures are saved
+plt.show() is never called; figures are saved
 and closed.
 """
 
