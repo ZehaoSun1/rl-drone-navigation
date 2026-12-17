@@ -87,7 +87,7 @@ curriculum training at Levels 2-3 did not exceed what the Level 1.5
 checkpoint already achieves on those same layouts, this is consistent with
 the architecture-limit conclusion from Phase 4 — domain randomization or
 more training at the current architecture is not expected to close this
-gap on its own. Per `PROJECT_SPEC.md` Phase 5, this motivates discussing
+gap on its own. As planned for Phase 5, this motivates discussing
 domain randomization (broader, harder obstacle counts/placements *during*
 training itself) as a fix, which is a natural entry point for Phase 6/7's
 baseline comparison and failure analysis.

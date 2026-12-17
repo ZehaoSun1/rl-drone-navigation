@@ -1,4 +1,4 @@
-# Note: torch is CPU-only in this project by design (see CLAUDE.md).
+# Note: torch is CPU-only in this project by design.
 # Install with: pip install torch --index-url https://download.pytorch.org/whl/cpu
 numpy
 matplotlib

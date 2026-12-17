@@ -4,9 +4,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# Claude Code internal state
-.claude/
-
 # Generated results
 results/*.png
 results/*.gif

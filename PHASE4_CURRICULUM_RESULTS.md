@@ -44,7 +44,7 @@ architecture-limited ceiling diagnosed at Level 2
 ## Level 4: skipped
 
 Level 4 (dense obstacle field, narrow gaps) is the next curriculum step in
-`PROJECT_SPEC.md`, but it is being skipped rather than trained.
+the original project plan, but it is being skipped rather than trained.
 
 **Reasoning:** curriculum progression only worked through Level 1.5 (single
 obstacle, guaranteed clear line of sight to goal — 99% success). From Level 2

@@ -314,7 +314,7 @@ erosion with no cliff. Full detail and all 6 representative failure GIFs:
 ## How to run
 
 ```bash
-pip install -r requirements.txt   # torch is CPU-only by design, see CLAUDE.md
+pip install -r requirements.txt   # torch is CPU-only by design
 pytest                            # 111 tests across physics, PPO, curriculum, baseline, and diagnostics
 ```
 
@@ -355,5 +355,4 @@ PHASE4_CURRICULUM_RESULTS.md   curriculum results + the Level 4 skip decision
 PHASE5_GENERALIZATION_RESULTS.md
 PHASE6_BASELINE_COMPARISON_RESULTS.md
 PHASE7_FAILURE_ANALYSIS_RESULTS.md
-PROJECT_SPEC.md                the original phased plan this project followed
 ```
