@@ -1,23 +1,23 @@
 """
 Level 3 (3-5 moderate-gap obstacles), warm-started from the accepted Level 2
 checkpoint (phase4_level2_from15_update0050.pt: 61% success / 34% collision,
-plateau diagnosed and accepted per the user's decision -- see memory
-level2-plateau-diagnosis). Advancing per the standard curriculum rule: carry
+plateau diagnosed and accepted -- see diagnose_level2_failure_geometry.py).
+Advancing per the standard curriculum rule: carry
 weights + optimizer state forward, only the obstacle field changes.
 
-Two-tier evaluation, per the project standard ([[eval-batch-size]]):
+Two-tier evaluation, per the project standard:
   - 100-episode deterministic eval = the PROGRESSION DECISION (>= 90% solves).
   - 20-episode deterministic eval = a cheap mid-training PULSE only.
 Held-out seeds: decision uses SEED+1000, pulse uses SEED+2000.
 
 Runs in fixed-size blocks (default 50 updates) and STOPS at the end of each
-block to report and wait for confirmation, per the user's request to check in
-between blocks rather than run straight through the 250-update safety cap.
+block so each block's results can be checked
+before continuing, rather than run straight through the 250-update safety cap.
 Use --offset to resume with cumulative update numbering across blocks (same
 convention as continue_level2.py) -- e.g. --resume-checkpoint
 phase4_level3_from_level2_update0050.pt --offset 50 --updates 50 continues to
 update 100. entropy_coef=0.003 by default.
-Per CLAUDE.md: plt.show() is never called; CPU training only.
+plt.show() is never called; CPU training only.
 """
 
 import argparse

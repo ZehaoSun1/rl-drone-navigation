@@ -8,7 +8,7 @@ while a straight path to the goal still works.
 Warm-started from the Level 1 checkpoint (reward unchanged: Level 1 has no
 obstacles so the clearance/LOS terms were inert there). 100-episode
 deterministic decision evals drive progression (>=90%); 250-update cap.
-entropy_coef=0.003. Per CLAUDE.md: no plt.show(); CPU only.
+entropy_coef=0.003. No plt.show(); CPU only.
 """
 
 import argparse

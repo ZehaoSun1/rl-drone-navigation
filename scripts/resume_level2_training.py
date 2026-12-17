@@ -21,7 +21,7 @@ Note: checkpoints store only network weights (no optimizer state), so
 resuming restarts Adam's momentum fresh -- this is exactly how the
 curriculum's own --resume-checkpoint path behaves, not new here.
 
-Per CLAUDE.md: plt.show() is never called; CPU training only.
+plt.show() is never called; CPU training only.
 """
 
 import argparse

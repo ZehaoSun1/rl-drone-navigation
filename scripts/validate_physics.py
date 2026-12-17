@@ -12,7 +12,7 @@ Nothing here is trained -- these are open-loop scripted inputs used only
 to confirm the simulator's Newtonian mechanics are implemented correctly
 before we build anything (a PPO agent, a demo) on top of it.
 
-As required by CLAUDE.md: every figure is saved with plt.savefig() and
+Every figure is saved with plt.savefig() and
 the figure is closed afterward. plt.show() is never called.
 """
 

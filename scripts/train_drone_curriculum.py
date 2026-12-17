@@ -41,7 +41,7 @@ per instructions):
     the network between levels would make this no different from
     training 4 separate unrelated agents.
 
-As required by CLAUDE.md: plt.show() is never called; CPU training only.
+plt.show() is never called; CPU training only.
 """
 
 import os

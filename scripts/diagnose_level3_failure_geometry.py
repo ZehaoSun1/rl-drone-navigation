@@ -1,8 +1,7 @@
 """
 Level 3 failure-geometry diagnosis at cumulative update 100 (5-obstacle
 moderate-gap field, warm-started from the accepted Level 2 checkpoint).
-Success has plateaued ~37-38% with collision ~44% -- see memory
-level3-progress. This asks WHERE the failures live, geometrically, same
+Success has plateaued ~37-38% with collision ~44%. This asks WHERE the failures live, geometrically, same
 method as diagnose_level2_failure_geometry.py generalized from 1-2 obstacles
 to Level 3's fixed 5-obstacle field:
 

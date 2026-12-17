@@ -12,7 +12,7 @@ goal. Success here means the agent has discovered, purely from reward
 signal, that it needs to tilt to translate and level out to stop -- the
 exact maneuver that was hand-scripted in Phase 1's manual demo.
 
-Training infrastructure, as required by PROJECT_SPEC.md Phase 3:
+Training infrastructure (Phase 3):
   - episode logging: reward per episode, outcome (success/collision/
     out_of_bounds/timeout), and moving averages of both
   - periodic evaluation: run separate episodes with the DETERMINISTIC
@@ -21,7 +21,7 @@ Training infrastructure, as required by PROJECT_SPEC.md Phase 3:
   - checkpointing: save weights periodically so a run can be inspected
     or resumed without retraining from scratch
 
-As required by CLAUDE.md: plt.show() is never called; CPU training only.
+plt.show() is never called; CPU training only.
 """
 
 import os

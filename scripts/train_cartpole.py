@@ -16,7 +16,7 @@ Training loop, at a glance:
         run several epochs of minibatch gradient updates on that data
         discard the rollout (on-policy data can't be reused) and repeat
 
-As required by CLAUDE.md: plt.show() is never called.
+plt.show() is never called.
 """
 
 import os

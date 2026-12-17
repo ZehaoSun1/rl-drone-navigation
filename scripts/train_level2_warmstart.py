@@ -12,8 +12,8 @@ Held-out seeds: decision uses SEED+1000, pulse uses SEED+2000 (both distinct
 from the training seed).
 
 This run does exactly 50 updates and STOPS (does not auto-advance to Level 3),
-per the user's request to check in first. entropy_coef=0.003.
-Per CLAUDE.md: plt.show() is never called; CPU training only.
+so the result can be checked before going further. entropy_coef=0.003.
+plt.show() is never called; CPU training only.
 """
 
 import os

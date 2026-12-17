@@ -137,7 +137,7 @@ def main():
     assert abs(total - target["reward"]) < 1e-5, "decomposition does NOT match env reward!"
     print("  [OK] decomposition matches env-returned reward exactly")
 
-    # ---- magnitude sanity check vs the anchors the user cared about ----
+    # ---- magnitude sanity check vs the target anchors ----
     clr = terms["6. clearance penalty (NEW)"]
     print("\nMAGNITUDE CHECK (is it a nudge, not a wall?):")
     print(f"  clearance penalty at this near-collision : {clr:+.5f}")

@@ -1,7 +1,7 @@
 """
 Phase 8: the visual centerpiece -- a single GIF showing the agent's arc
 from random initialization through to the final trained Level 1.5 agent
-(model_checkpoints/final_model.pt), i.e. PROJECT_SPEC.md Phase 8's
+(model_checkpoints/final_model.pt), i.e. the Phase 8 goal of a
 "compelling demo GIF showing progression from random crashing to smooth
 navigation."
 

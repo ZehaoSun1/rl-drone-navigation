@@ -8,12 +8,12 @@ Progression decision uses 100-EPISODE deterministic evals (the project
 standard for any decision -- a 20-ep eval has ~11-point sampling noise). The
 per-update stochastic-rollout success rate is the free mid-training pulse.
 
-Settings pinned by the user for this run:
+Settings pinned for this run:
   entropy_coef = 0.003   (not the curriculum default 0.001)
   W_DIST = 0.002, W_CLEARANCE = 0.15   (already the env defaults)
 
 Reuses the curriculum's Level 1 config and shared components unchanged.
-Per CLAUDE.md: plt.show() is never called; CPU training only.
+plt.show() is never called; CPU training only.
 """
 
 import os

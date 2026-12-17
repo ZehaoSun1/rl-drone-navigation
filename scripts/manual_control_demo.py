@@ -24,7 +24,7 @@ aerodynamic fact that a tilted rotor thrust vector has a smaller vertical
 component (lift ~ cos(theta)) -- without it the drone gently sinks while
 banked, exactly as a real quadrotor would.
 
-As required by CLAUDE.md: plt.show() is never called; the figure is
+plt.show() is never called; the figure is
 saved and closed.
 """
 

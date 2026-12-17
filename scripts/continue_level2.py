@@ -10,7 +10,7 @@ so the collision % is directly comparable across blocks. 20-ep pulses give
 cheap intra-block texture only. entropy_coef default 0.003.
 
 Reuses the curriculum's Level 2 config and shared components. No reward/env
-changes. Per CLAUDE.md: no plt.show(); CPU only.
+changes. No plt.show(); CPU only.
 """
 
 import argparse
