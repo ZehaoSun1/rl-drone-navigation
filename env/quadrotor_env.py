@@ -153,7 +153,7 @@ class QuadrotorEnv:
     LIDAR_MAX_RANGE = 3.0     # m
     OBS_DIM = 8 + LIDAR_NUM_RAYS  # [x,z,vx,vz,theta,omega,dx,dz] + lidar rays
 
-    # ---- reward weights (see PROJECT_SPEC.md Phase 1 discussion) ----
+    # ---- reward weights (Phase 1) ----
     W_PROGRESS = 1.0     # potential-based shaping toward the goal
     W_TIME = 0.01        # per-step cost, discourages loitering
     W_EFFORT = 0.001     # penalizes jittery/max-thrust control
